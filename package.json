@@ -1,0 +1,18 @@
+{
+  "name": "fuck-capitalism-music",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Spotify → YouTube Music Player — Import your liked songs, play for free.",
+  "workspaces": [
+    "packages/backend",
+    "packages/frontend"
+  ],
+  "scripts": {
+    "dev": "concurrently -n be,fe -c cyan,magenta \"npm run dev -w packages/backend\" \"npm run dev -w packages/frontend\"",
+    "build": "npm run build -w packages/backend && npm run build -w packages/frontend",
+    "start": "npm run start -w packages/backend"
+  },
+  "devDependencies": {
+    "concurrently": "^8.2.2"
+  }
+}

@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Library - Fuck Capitalism</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@100..900&amp;family=JetBrains+Mono:wght@100..800&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script id="tailwind-config">
+      tailwind.config = {
+        darkMode: "class",
+        theme: {
+          extend: {
+            "colors": {
+                    "surface-dim": "#131313",
+                    "surface-variant": "#353534",
+                    "surface-container-low": "#1c1b1b",
+                    "secondary": "#c6c6cf",
+                    "outline-variant": "#444748",
+                    "error-container": "#93000a",
+                    "inverse-surface": "#e5e2e1",
+                    "on-secondary-fixed": "#1a1b22",
+                    "primary": "#ffffff",
+                    "inverse-on-surface": "#313030",
+                    "background": "#131313",
+                    "on-primary-container": "#636565",
+                    "surface-bright": "#393939",
+                    "on-primary-fixed": "#1a1c1c",
+                    "on-tertiary": "#2f3131",
+                    "on-background": "#e5e2e1",
+                    "on-tertiary-container": "#636565",
+                    "surface-container-high": "#2a2a2a",
+                    "secondary-fixed-dim": "#c6c6cf",
+                    "surface-container-lowest": "#0e0e0e",
+                    "primary-container": "#e2e2e2",
+                    "primary-fixed": "#e2e2e2",
+                    "on-tertiary-fixed": "#1a1c1c",
+                    "tertiary-container": "#e2e2e2",
+                    "surface-container-highest": "#353534",
+                    "tertiary-fixed": "#e2e2e2",
+                    "tertiary": "#ffffff",
+                    "primary-fixed-dim": "#c6c6c7",
+                    "surface-tint": "#c6c6c7",
+                    "on-primary-fixed-variant": "#454747",
+                    "on-error": "#690005",
+                    "surface": "#131313",
+                    "error": "#ffb4ab",
+                    "inverse-primary": "#5d5f5f",
+                    "on-secondary": "#2f3037",
+                    "secondary-container": "#45464e",
+                    "on-secondary-fixed-variant": "#45464e",
+                    "on-surface-variant": "#c4c7c8",
+                    "surface-container": "#201f1f",
+                    "on-secondary-container": "#b4b4bd",
+                    "on-error-container": "#ffdad6",
+                    "outline": "#8e9192",
+                    "on-tertiary-fixed-variant": "#454747",
+                    "on-surface": "#e5e2e1",
+                    "on-primary": "#2f3131",
+                    "tertiary-fixed-dim": "#c6c6c7",
+                    "secondary-fixed": "#e2e1eb"
+            },
+            "borderRadius": {
+                    "DEFAULT": "0.25rem",
+                    "lg": "0.5rem",
+                    "xl": "0.75rem",
+                    "full": "9999px"
+            },
+            "spacing": {
+                    "card-gap": "20px",
+                    "gutter": "24px",
+                    "container-padding": "32px",
+                    "sidebar-width": "260px",
+                    "unit": "4px"
+            },
+            "fontFamily": {
+                    "body-md": ["Geist"],
+                    "headline-lg": ["Geist"],
+                    "display": ["Geist"],
+                    "body-lg": ["Geist"],
+                    "label-caps": ["JetBrains Mono"],
+                    "headline-md": ["Geist"],
+                    "label-sm": ["Geist"]
+            },
+            "fontSize": {
+                    "body-md": ["14px", {"lineHeight": "22px", "fontWeight": "400"}],
+                    "headline-lg": ["32px", {"lineHeight": "40px", "letterSpacing": "-0.02em", "fontWeight": "600"}],
+                    "display": ["48px", {"lineHeight": "56px", "letterSpacing": "-0.04em", "fontWeight": "700"}],
+                    "body-lg": ["18px", {"lineHeight": "28px", "fontWeight": "400"}],
+                    "label-caps": ["11px", {"lineHeight": "16px", "letterSpacing": "0.08em", "fontWeight": "500"}],
+                    "headline-md": ["24px", {"lineHeight": "32px", "letterSpacing": "-0.01em", "fontWeight": "600"}],
+                    "label-sm": ["12px", {"lineHeight": "16px", "fontWeight": "500"}]
+            }
+          },
+        },
+      }
+    </script>
+<style>
+        body {
+            background-color: #000000;
+            color: #e5e2e1;
+            -webkit-font-smoothing: antialiased;
+        }
+        .material-symbols-outlined {
+            font-variation-settings: 'FILL' 0, 'wght' 300, 'GRAD' 0, 'opsz' 24;
+        }
+        .glass-panel {
+            background: rgba(18, 18, 18, 0.15);
+            backdrop-filter: blur(20px);
+        }
+        /* Custom scrollbar */
+        ::-webkit-scrollbar {
+            width: 4px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #27272A;
+            border-radius: 2px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #444748;
+        }
+    </style>
+</head>
+<body class="font-body-md text-body-md overflow-hidden">
+<!-- Sidebar Navigation Shell -->
+<aside class="fixed left-0 top-0 h-full w-[260px] border-r border-outline-variant/20 bg-surface-container-lowest/80 backdrop-blur-xl flex flex-col py-8 px-6 z-40">
+<div class="mb-12">
+<h1 class="font-headline-md text-headline-md font-bold text-primary tracking-tighter mb-1">Fuck Capitalism</h1>
+<p class="text-on-surface-variant font-label-sm text-label-sm uppercase tracking-widest opacity-60">Premium Audio</p>
+</div>
+<nav class="flex-1 space-y-1">
+<a class="group flex items-center gap-4 py-2 text-on-surface-variant font-medium hover:text-primary transition-colors duration-200" href="#">
+<span class="material-symbols-outlined" data-icon="home">home</span>
+<span class="font-body-md text-body-md">Home</span>
+</a>
+<a class="group flex items-center gap-4 py-2 text-on-surface-variant font-medium hover:text-primary transition-colors duration-200" href="#">
+<span class="material-symbols-outlined" data-icon="search">search</span>
+<span class="font-body-md text-body-md">Search</span>
+</a>
+<!-- Active State Navigation -->
+<a class="flex items-center gap-4 py-2 text-primary font-bold border-l-2 border-primary pl-4 -ml-4" href="#">
+<span class="material-symbols-outlined" data-icon="library_music">library_music</span>
+<span class="font-body-md text-body-md">Library</span>
+</a>
+<a class="group flex items-center gap-4 py-2 text-on-surface-variant font-medium hover:text-primary transition-colors duration-200" href="#">
+<span class="material-symbols-outlined" data-icon="favorite">favorite</span>
+<span class="font-body-md text-body-md">Liked Songs</span>
+</a>
+<a class="group flex items-center gap-4 py-2 text-on-surface-variant font-medium hover:text-primary transition-colors duration-200" href="#">
+<span class="material-symbols-outlined" data-icon="download">download</span>
+<span class="font-body-md text-body-md">Downloads</span>
+</a>
+</nav>
+<div class="mt-auto pt-6 border-t border-outline-variant/10">
+<a class="group flex items-center gap-4 py-2 text-on-surface-variant font-medium hover:text-primary transition-colors duration-200" href="#">
+<span class="material-symbols-outlined" data-icon="settings">settings</span>
+<span class="font-body-md text-body-md">Settings</span>
+</a>
+<div class="flex items-center gap-3 mt-6 p-2 rounded-lg hover:bg-surface-container-high transition-colors cursor-pointer">
+<div class="w-8 h-8 rounded-full overflow-hidden bg-surface-container-highest">
+<img class="w-full h-full object-cover" data-alt="A high-end, monochrome studio portrait of a modern listener with minimalist aesthetic, reflecting the brand's quiet luxury and sophisticated atmosphere. The lighting is dramatic and low-key, emphasizing textures and clean lines against a deep charcoal background." src="https://lh3.googleusercontent.com/aida-public/AB6AXuAfWqzC30J3hZfK6lcZaEP20Jgua8ZxQ_8UXIdncAc1lcxw2Xwi-Xzrd-uFDOnU4o3THFvtRhuyq8KVnHl6WDPrFoasEjCw_Z8deu0r4hlQyDyDjpiFgcK_7hkvvKTL168p34pRLkaKzSCDIWHwRvT41YWG-UeAUVYmqESn2DbVgXt0oYgxiOWY_6iD7BKiifLEsiAdWkGUmTNPLTnC9VbTnFs5ScSvJZnmEU8gT4wnbdZV1vtGPov6"/>
+</div>
+<div>
+<p class="text-primary font-label-sm text-label-sm">User profile</p>
+</div>
+</div>
+</div>
+</aside>
+<!-- Main Content Canvas -->
+<main class="ml-[260px] h-screen overflow-y-auto pb-32">
+<!-- Top Navigation Bar -->
+<header class="sticky top-0 h-16 flex items-center justify-between px-8 w-full bg-background/60 backdrop-blur-md z-30">
+<div class="flex items-center gap-4 bg-surface-container/40 border border-outline-variant/10 rounded-full px-4 py-1.5 w-96 focus-within:ring-1 focus-within:ring-outline-variant transition-all">
+<span class="material-symbols-outlined text-on-surface-variant text-body-md" data-icon="search">search</span>
+<input class="bg-transparent border-none focus:ring-0 text-on-surface font-body-md text-body-md w-full placeholder:text-on-surface-variant/50" placeholder="Search your library..." type="text"/>
+</div>
+<div class="flex items-center gap-6">
+<button class="text-on-surface-variant hover:text-primary transition-colors">
+<span class="material-symbols-outlined" data-icon="notifications">notifications</span>
+</button>
+<button class="text-on-surface-variant hover:text-primary transition-colors">
+<span class="material-symbols-outlined" data-icon="account_circle">account_circle</span>
+</button>
+</div>
+</header>
+<section class="px-8 pt-8 max-w-7xl mx-auto">
+<!-- Header Section -->
+<div class="flex items-end justify-between mb-12">
+<div>
+<h2 class="font-display text-display text-primary mb-2">Library</h2>
+<div class="flex items-center gap-4 text-on-surface-variant font-label-sm text-label-sm">
+<span>1,284 TRACKS</span>
+<span class="w-1 h-1 rounded-full bg-outline-variant"></span>
+<span>42 ALBUMS</span>
+</div>
+</div>
+<div class="flex gap-3">
+<button class="flex items-center gap-2 px-4 py-2 border border-outline-variant/20 rounded-lg hover:border-primary transition-all font-label-sm text-label-sm uppercase tracking-wider group">
+<span class="material-symbols-outlined text-[18px] group-hover:scale-110 transition-transform" data-icon="filter_list">filter_list</span>
+                        Filter
+                    </button>
+<button class="flex items-center gap-2 px-4 py-2 bg-primary text-background rounded-lg hover:opacity-90 active:scale-95 transition-all font-label-sm text-label-sm font-bold uppercase tracking-wider">
+<span class="material-symbols-outlined text-[18px]" data-icon="play_arrow" style="font-variation-settings: 'FILL' 1;">play_arrow</span>
+                        Shuffle All
+                    </button>
+</div>
+</div>
+<!-- Library List Table -->
+<div class="w-full">
+<!-- Table Header -->
+<div class="grid grid-cols-[48px_1.5fr_1fr_100px_60px] gap-4 px-4 py-3 border-b border-outline-variant/10 text-on-surface-variant font-label-caps text-label-caps uppercase opacity-60">
+<div class="text-center">#</div>
+<div>Song Title</div>
+<div>Artist</div>
+<div class="text-right">
+<span class="material-symbols-outlined text-[16px]" data-icon="schedule">schedule</span>
+</div>
+<div class="text-center">Status</div>
+</div>
+<!-- List Items -->
+<div class="mt-2 space-y-1">
+<!-- Song Row Generator -->
+<div class="grid grid-cols-[48px_1.5fr_1fr_100px_60px] items-center gap-4 px-4 py-3 rounded-lg hover:bg-surface-container-high/50 group cursor-pointer border border-transparent hover:border-outline-variant/10 transition-all duration-200">
+<div class="flex items-center justify-center font-label-sm text-label-sm text-on-surface-variant group-hover:hidden">1</div>
+<div class="hidden group-hover:flex items-center justify-center">
+<span class="material-symbols-outlined text-primary text-[18px]" data-icon="play_arrow" style="font-variation-settings: 'FILL' 1;">play_arrow</span>
+</div>
+<div class="flex items-center gap-4 overflow-hidden">
+<div class="w-10 h-10 rounded-sm bg-surface-container-highest flex-shrink-0">
+<img class="w-full h-full object-cover" data-alt="Minimalist abstract album artwork featuring geometric patterns in high-contrast black and white. The design is stark and modern, fitting the 'Fuck Capitalism' aesthetic, with clean lines and a professional studio feel." src="https://lh3.googleusercontent.com/aida-public/AB6AXuCXVneQt2ZN5L5asvmifTn0oPVCCdZgYG3xphvaSiTyjJXOapq94OKVcRrBWwskBgMlBHhyjlCyQMJ-pYYdvIxtqNd_HKYruxmthP0WugGsCZe-Jd6AoDRbZVunsPGWy6xwir-QzTupr5xUPOjiM5ZcAdPBGcuJgk_S3xVEcH9ds5KCololN_UmnmKYEnbUfHD9fyyCMdIfFmnTO6-LmgeEiBEzlKf1YtzsIkx1Tx4YRgZKKasNk0zw"/>
+</div>
+<div class="truncate">
+<p class="text-primary font-body-md text-body-md truncate">Static Industry</p>
+<p class="text-on-surface-variant text-label-sm font-label-sm truncate">Decadent Echoes</p>
+</div>
+</div>
+<div class="text-on-surface-variant text-body-md truncate">Neon Sovereign</div>
+<div class="text-right font-label-sm text-label-sm text-on-surface-variant">3:42</div>
+<div class="flex justify-center text-on-surface-variant">
+<span class="material-symbols-outlined text-[18px] opacity-40" data-icon="check_circle" style="font-variation-settings: 'FILL' 1;">check_circle</span>
+</div>
+</div>
+<div class="grid grid-cols-[48px_1.5fr_1fr_100px_60px] items-center gap-4 px-4 py-3 rounded-lg hover:bg-surface-container-high/50 group cursor-pointer border border-transparent hover:border-outline-variant/10 transition-all duration-200">
+<div class="flex items-center justify-center font-label-sm text-label-sm text-on-surface-variant group-hover:hidden">2</div>
+<div class="hidden group-hover:flex items-center justify-center">
+<span class="material-symbols-outlined text-primary text-[18px]" data-icon="play_arrow" style="font-variation-settings: 'FILL' 1;">play_arrow</span>
+</div>
+<div class="flex items-center gap-4 overflow-hidden">
+<div class="w-10 h-10 rounded-sm bg-surface-container-highest flex-shrink-0">
+<img class="w-full h-full object-cover" data-alt="Avant-garde album cover art showcasing a single monolithic structure in a vast white void. The image is rendered with exquisite detail and premium lighting, focusing on the texture of the charcoal stone against a stark background." src="https://lh3.googleusercontent.com/aida-public/AB6AXuCgTqxcJWIK57nXq88UNFVyS-XS0Ptb1pIZrHiB9vNSxgIjQOzYNurfSXs6oVjp8oKQ66tRVqynUu9N5f0fh9kR1v7Rq5lQpY-KSwiPWRdICElqZvOsaRTecztnIB885osRez1R0GrFIONTtX5LoY9wdnADSFqwOTRUnle7LFqcmKd0jiSXhRn5IXl990qw6rItsB7znmlpGVsdDwDNNZbcnwGQJNko6wUyZqIO4zoXHqKA7t5jNgSR"/>
+</div>
+<div class="truncate">
+<p class="text-primary font-body-md text-body-md truncate">Market Collapse</p>
+<p class="text-on-surface-variant text-label-sm font-label-sm truncate">Structural Failures</p>
+</div>
+</div>
+<div class="text-on-surface-variant text-body-md truncate">The Voids</div>
+<div class="text-right font-label-sm text-label-sm text-on-surface-variant">4:15</div>
+<div class="flex justify-center text-on-surface-variant">
+<span class="material-symbols-outlined text-[18px] text-primary" data-icon="download">download</span>
+</div>
+</div>
+<div class="grid grid-cols-[48px_1.5fr_1fr_100px_60px] items-center gap-4 px-4 py-3 rounded-lg hover:bg-surface-container-high/50 group cursor-pointer border border-transparent hover:border-outline-variant/10 transition-all duration-200">
+<div class="flex items-center justify-center font-label-sm text-label-sm text-on-surface-variant group-hover:hidden">3</div>
+<div class="hidden group-hover:flex items-center justify-center">
+<span class="material-symbols-outlined text-primary text-[18px]" data-icon="play_arrow" style="font-variation-settings: 'FILL' 1;">play_arrow</span>
+</div>
+<div class="flex items-center gap-4 overflow-hidden">
+<div class="w-10 h-10 rounded-sm bg-surface-container-highest flex-shrink-0">
+<img class="w-full h-full object-cover" data-alt="Sleek digital art of an audio waveform reimagined as a series of floating 3D white cubes. The perspective is dynamic, set against a dark, textured backdrop with a subtle gradient of light from the upper right." src="https://lh3.googleusercontent.com/aida-public/AB6AXuCxWj8zisnCgMXjKZsSeQBxtXprg1Es_aZIRG0l0nXZJ6L7W6GwaMfMKme0QvhuI6D9xctyvn79kusmXgrRIGoOvYj_UDdpHzHcjRF74EEAodWFjw3dbZeZNDaMLqM-w9nDXRju1Od_ZKqe8bW_Qg5U921Ox6AdMVeQoGdKtG-c2Izt38jp_LByAIE1-qf19J0QCaM9qFKNho6sywIVgwfxUTX6XimuTD9ETrETOv91UFd0jn9qkCIN"/>
+</div>
+<div class="truncate">
+<p class="text-primary font-body-md text-body-md truncate">Digital Serfdom</p>
+<p class="text-on-surface-variant text-label-sm font-label-sm truncate">Algorithm 4</p>
+</div>
+</div>
+<div class="text-on-surface-variant text-body-md truncate">Binary Revolt</div>
+<div class="text-right font-label-sm text-label-sm text-on-surface-variant">5:58</div>
+<div class="flex justify-center text-on-surface-variant">
+<span class="material-symbols-outlined text-[18px] opacity-40" data-icon="check_circle" style="font-variation-settings: 'FILL' 1;">check_circle</span>
+</div>
+</div>
+<!-- Repeat Rows with variety -->
+<div class="grid grid-cols-[48px_1.5fr_1fr_100px_60px] items-center gap-4 px-4 py-3 rounded-lg hover:bg-surface-container-high/50 group cursor-pointer border border-transparent hover:border-outline-variant/10 transition-all duration-200">
+<div class="flex items-center justify-center font-label-sm text-label-sm text-on-surface-variant group-hover:hidden">4</div>
+<div class="hidden group-hover:flex items-center justify-center">
+<span class="material-symbols-outlined text-primary text-[18px]" data-icon="play_arrow" style="font-variation-settings: 'FILL' 1;">play_arrow</span>
+</div>
+<div class="flex items-center gap-4 overflow-hidden">
+<div class="w-10 h-10 rounded-sm bg-surface-container-highest flex-shrink-0">
+<img class="w-full h-full object-cover" data-alt="Sophisticated black and white photograph of a vintage hi-fi amplifier knob, captured with macro lens detail. The metal texture and subtle reflection suggest high-end engineering and a focus on pure audio quality." src="https://lh3.googleusercontent.com/aida-public/AB6AXuAtm38ZNH27MDC5ILBcaP48msgIjUlBmRGSly8ZlD-dbPUdxLPQwX9ObaobL8_W52rLwZsWE95zBtEL65WflYIVihgwzJwnN0KCmK6iAmpPuIXyRGArcrLFy1UUSgKIbswfVDcwoRbDJ7gVz45V-VnbR2-I1FWs0FaTRR0TVjPp5jm4hVqd0YEFKIWYxi8SpvP_5q3qTD6R9FbrplsTLW8qI2iWxOEpP7qofdtO7DOeKP02hkHqcy-4"/>
+</div>
+<div class="truncate">
+<p class="text-primary font-body-md text-body-md truncate">Quiet Luxury</p>
+<p class="text-on-surface-variant text-label-sm font-label-sm truncate">The Silence</p>
+</div>
+</div>
+<div class="text-on-surface-variant text-body-md truncate">Minimalist</div>
+<div class="text-right font-label-sm text-label-sm text-on-surface-variant">2:20</div>
+<div class="flex justify-center text-on-surface-variant">
+<span class="material-symbols-outlined text-[18px]" data-icon="cloud_download">cloud_download</span>
+</div>
+</div>
+<!-- Additional Rows to demonstrate scroll -->
+<script>
+                        const titles = ["Global Reset", "Currency", "Invisible Hand", "Accumulation", "Surplus Value", "The Strike"];
+                        const artists = ["Synthesizer", "Banker", "Economist", "Worker", "Marxist", "Rebel"];
+                        const listContainer = document.querySelector('.space-y-1');
+                        
+                        for (let i = 5; i <= 12; i++) {
+                            const row = document.createElement('div');
+                            row.className = "grid grid-cols-[48px_1.5fr_1fr_100px_60px] items-center gap-4 px-4 py-3 rounded-lg hover:bg-surface-container-high/50 group cursor-pointer border border-transparent hover:border-outline-variant/10 transition-all duration-200";
+                            row.innerHTML = `
+                                <div class="flex items-center justify-center font-label-sm text-label-sm text-on-surface-variant group-hover:hidden">${i}</div>
+                                <div class="hidden group-hover:flex items-center justify-center">
+                                    <span class="material-symbols-outlined text-primary text-[18px]" style="font-variation-settings: 'FILL' 1;">play_arrow</span>
+                                </div>
+                                <div class="flex items-center gap-4 overflow-hidden">
+                                    <div class="w-10 h-10 rounded-sm bg-surface-container-highest flex-shrink-0 overflow-hidden">
+                                        <div class="w-full h-full bg-gradient-to-br from-surface-variant to-surface-container-lowest"></div>
+                                    </div>
+                                    <div class="truncate">
+                                        <p class="text-primary font-body-md text-body-md truncate">${titles[i % titles.length]}</p>
+                                        <p class="text-on-surface-variant text-label-sm font-label-sm truncate">Collection Vol. ${i}</p>
+                                    </div>
+                                </div>
+                                <div class="text-on-surface-variant text-body-md truncate">${artists[i % artists.length]}</div>
+                                <div class="text-right font-label-sm text-label-sm text-on-surface-variant">${Math.floor(Math.random() * 5 + 2)}:${Math.floor(Math.random() * 50 + 10)}</div>
+                                <div class="flex justify-center text-on-surface-variant">
+                                    <span class="material-symbols-outlined text-[18px] opacity-40">check_circle</span>
+                                </div>
+                            `;
+                            listContainer.appendChild(row);
+                        }
+                    </script>
+</div>
+</div>
+</section>
+</main>
+<!-- Bottom Player Shell -->
+<footer class="fixed bottom-0 left-0 w-full h-24 z-50 bg-surface-container-low/90 backdrop-blur-2xl border-t border-outline-variant/10 shadow-2xl flex justify-between items-center px-12">
+<!-- Now Playing -->
+<div class="flex items-center gap-4 w-1/4">
+<div class="w-14 h-14 bg-surface-container-highest rounded overflow-hidden">
+<img class="w-full h-full object-cover" data-alt="A focused close-up of a high-fidelity speaker cone vibrating subtly. The shot is artistic and professional, with shallow depth of field and high-contrast monochrome tones, emphasizing the premium audio experience of the platform." src="https://lh3.googleusercontent.com/aida-public/AB6AXuCkflyFvrAeOMyyjTEz-yXe6ROlnQ3j1ukUTsbcvXrpjYoo9khTZGcs83rKirZ9lm86V8m7hBIC44HAh9ouY-LZ94PD9fPlK_2YLlx772m473kA6rpopJQqNplnXJoy6802ZLoKPxpi8jWD1ulkaM211IBHiie5pEgKoOHG0rLbF3wLzI9WrEi5e09c9otceiU6GgVfIzFqzn60aKcSu1uJ7qDTPtvUKt5-4KkC0nhYrKfBZipJBaVZ"/>
+</div>
+<div class="overflow-hidden">
+<h4 class="text-primary font-body-md text-body-md truncate">Static Industry</h4>
+<p class="text-on-surface-variant font-label-sm text-label-sm truncate">Decadent Echoes</p>
+</div>
+<button class="text-on-surface-variant hover:text-primary transition-colors ml-2">
+<span class="material-symbols-outlined" data-icon="favorite" style="font-variation-settings: 'FILL' 1;">favorite</span>
+</button>
+</div>
+<!-- Controls -->
+<div class="flex flex-col items-center gap-2 w-2/4 max-w-2xl">
+<div class="flex items-center gap-8">
+<button class="text-on-surface-variant hover:text-primary transition-colors">
+<span class="material-symbols-outlined" data-icon="shuffle">shuffle</span>
+</button>
+<button class="text-on-surface-variant hover:text-primary transition-colors">
+<span class="material-symbols-outlined" data-icon="skip_previous" style="font-variation-settings: 'FILL' 1;">skip_previous</span>
+</button>
+<button class="w-10 h-10 bg-primary text-background rounded-full flex items-center justify-center hover:scale-105 active:scale-95 transition-all">
+<span class="material-symbols-outlined" data-icon="play_arrow" style="font-variation-settings: 'FILL' 1;">play_arrow</span>
+</button>
+<button class="text-on-surface-variant hover:text-primary transition-colors">
+<span class="material-symbols-outlined" data-icon="skip_next" style="font-variation-settings: 'FILL' 1;">skip_next</span>
+</button>
+<button class="text-on-surface-variant hover:text-primary transition-colors">
+<span class="material-symbols-outlined" data-icon="repeat">repeat</span>
+</button>
+</div>
+<div class="flex items-center gap-4 w-full">
+<span class="font-label-caps text-label-caps text-on-surface-variant">1:42</span>
+<div class="flex-1 h-1 bg-surface-variant/30 rounded-full relative group cursor-pointer">
+<div class="absolute h-full bg-primary w-1/3 rounded-full group-hover:h-1.5 transition-all"></div>
+</div>
+<span class="font-label-caps text-label-caps text-on-surface-variant">3:42</span>
+</div>
+</div>
+<!-- Actions -->
+<div class="flex items-center justify-end gap-6 w-1/4">
+<button class="text-on-surface-variant hover:text-primary transition-colors">
+<span class="material-symbols-outlined" data-icon="notes">notes</span>
+</button>
+<button class="text-on-surface-variant hover:text-primary transition-colors">
+<span class="material-symbols-outlined" data-icon="queue_music">queue_music</span>
+</button>
+<div class="flex items-center gap-2 group w-32">
+<span class="material-symbols-outlined text-on-surface-variant" data-icon="volume_up">volume_up</span>
+<div class="flex-1 h-1 bg-surface-variant/30 rounded-full">
+<div class="h-full bg-primary w-3/4 rounded-full"></div>
+</div>
+</div>
+</div>
+</footer>
+<script>
+        // Micro-interaction for list item selection
+        const rows = document.querySelectorAll('.grid.items-center');
+        rows.forEach(row => {
+            row.addEventListener('click', () => {
+                rows.forEach(r => r.classList.remove('bg-surface-container-high'));
+                row.classList.add('bg-surface-container-high');
+            });
+        });
+    </script>
+</body></html>
