@@ -125,6 +125,7 @@ safe and fast: songs already in the library are skipped by a dedupe key of artis
 - Fully offline — no streaming, no ads, no telemetry
 - Play/pause, next/previous, tap-to-seek progress bar
 - Shuffle, repeat all, repeat one — persisted across launches
+- Resumes the last queue, track and position on launch (paused, never auto-playing)
 - Home tab with recently played, albums and a shuffle-everything button
 - Up-next queue with drag-to-reorder (hold the handle, drag, release)
 - Background playback + lockscreen/notification controls
@@ -180,8 +181,9 @@ On the PC: `node tools/fetch-tracks.mjs` downloads missing tracks,
   remixes or independent uploads; internet search is a bonus, not a replacement.
 - **Downloading from YouTube violates its terms of service.** This is for a
   personal library, not for distribution.
-- **No resume after a restart.** Shuffle and repeat are remembered, but closing the app
-  clears the current track and queue; playback starts from the library again.
+- **Resume is paused, not playing.** The last queue, track and second are restored on
+  launch and shown in the player bar, but nothing starts automatically — press play.
+  Only local songs are restored; a queue containing streamed tracks is not saved.
 - Reordering is drag-only on the queue screen; there are no keyboard/button alternatives.
 
 ## License

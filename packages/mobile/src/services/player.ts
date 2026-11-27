@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { AppState } from 'react-native';
 import { createAudioPlayer, setAudioModeAsync } from 'expo-audio';
 import type { AudioPlayer, AudioStatus } from 'expo-audio';
 import type { Song } from '../types';
@@ -29,6 +30,13 @@ export interface PlayerSnapshot {
 }
 
 const STORAGE_KEY = '@fuck-capitalism/player-modes';
+/** The queue (plus its pointer) is only written when it actually changes. */
+const QUEUE_KEY = '@fuck-capitalism/player-queue';
+/** Position ticks twice a second, so it is written separately and throttled. */
+const POSITION_KEY = '@fuck-capitalism/player-position';
+const POSITION_SAVE_MS = 4000;
+/** A track saved this close to its end is treated as finished, so it restarts. */
+const RESTART_WINDOW_S = 5;
 const EMPTY: PlayerSnapshot = {
   queue: [],
   index: -1,
@@ -49,6 +57,11 @@ let repeat: RepeatMode = 'off';
 /** Library order, so turning shuffle off can restore it. */
 let baseOrder: Song[] = [];
 
+let queueSaveTimer: ReturnType<typeof setTimeout> | null = null;
+let lastPositionSave = 0;
+/** Set by a restored session; applied once the file has loaded. */
+let pendingSeek: number | null = null;
+
 const listeners = new Set<() => void>();
 
 export function subscribePlayer(listener: () => void): () => void {
@@ -63,8 +76,20 @@ export function getPlayerSnapshot(): PlayerSnapshot {
 }
 
 function update(patch: Partial<PlayerSnapshot>): void {
+  const previous = snapshot;
   snapshot = { ...snapshot, ...patch };
   for (const listener of listeners) listener();
+
+  // Central place to notice session changes, so every caller (play, drag
+  // reorder, shuffle, repeat, auto-advance) saves without remembering to.
+  if (
+    snapshot.queue !== previous.queue ||
+    snapshot.index !== previous.index ||
+    snapshot.shuffle !== previous.shuffle ||
+    snapshot.repeat !== previous.repeat
+  ) {
+    scheduleSaveQueue();
+  }
 }
 
 function shuffled<T>(items: T[]): T[] {
@@ -92,6 +117,19 @@ function applyLockScreen(song: Song): void {
 
 function onStatus(status: AudioStatus): void {
   const song = snapshot.currentSong;
+  let currentTime = status.currentTime;
+  if (pendingSeek !== null && status.duration > 0) {
+    const target = Math.min(pendingSeek, Math.max(0, status.duration - 1));
+    pendingSeek = null;
+    try {
+      player?.seekTo(target);
+      // The status in hand was measured before the seek; publish the target so
+      // the restored position doesn't flash back to 0:00.
+      currentTime = target;
+    } catch {
+      // if the seek is refused we simply start the track from the top
+    }
+  }
   if (song && !song.online && status.duration > 0 && song.duration === 0) {
     // Backfill once, so future lists and the queue show a real duration.
     // Streamed tracks have no library row, so they're skipped.
@@ -99,10 +137,15 @@ function onStatus(status: AudioStatus): void {
     update({ currentSong: { ...song, duration: status.duration }, duration: status.duration });
   }
   update({
-    position: status.currentTime,
+    position: currentTime,
     duration: status.duration || song?.duration || 0,
     isPlaying: status.playing,
   });
+  const now = Date.now();
+  if (now - lastPositionSave >= POSITION_SAVE_MS) {
+    lastPositionSave = now;
+    savePosition();
+  }
   if (status.didJustFinish) handleFinished();
 }
 
@@ -157,6 +200,106 @@ async function persist(): Promise<void> {
   }
 }
 
+interface SavedQueue {
+  queue: Song[];
+  index: number;
+  savedAt: number;
+}
+
+interface SavedPosition {
+  id: string;
+  position: number;
+  savedAt: number;
+}
+
+/**
+ * Saves are deliberately fire-and-forget with a short debounce: dragging rows
+ * fires `update` on every frame, and we only care about where it settles.
+ */
+function scheduleSaveQueue(): void {
+  if (queueSaveTimer) return;
+  queueSaveTimer = setTimeout(() => {
+    queueSaveTimer = null;
+    saveQueue();
+  }, 800);
+}
+
+async function saveQueue(): Promise<void> {
+  const { queue, index } = snapshot;
+  if (queue.length === 0 || index < 0 || index >= queue.length) return;
+  // Only local queues are resumable: Audius stream URLs are signed and expire,
+  // so restoring one would leave the player pointed at a dead file.
+  if (queue.some((song) => song.online)) return;
+  const payload: SavedQueue = { queue, index, savedAt: Date.now() };
+  try {
+    await AsyncStorage.setItem(QUEUE_KEY, JSON.stringify(payload));
+  } catch {
+    // a full or unavailable disk must never break playback
+  }
+}
+
+async function savePosition(): Promise<void> {
+  const song = snapshot.currentSong;
+  if (!song || song.online || snapshot.index < 0) return;
+  const payload: SavedPosition = {
+    id: song.id,
+    position: snapshot.position,
+    savedAt: Date.now(),
+  };
+  try {
+    await AsyncStorage.setItem(POSITION_KEY, JSON.stringify(payload));
+  } catch {
+    // same as above — never a failure path
+  }
+}
+
+/**
+ * Put the last session back: same queue, same track, same second, paused.
+ * Nothing auto-plays on launch; the user presses play when they want sound.
+ */
+async function restoreSession(): Promise<void> {
+  try {
+    const raw = await AsyncStorage.getItem(QUEUE_KEY);
+    if (!raw) return;
+    const saved = JSON.parse(raw) as SavedQueue;
+    if (!Array.isArray(saved.queue) || saved.queue.length === 0) return;
+    const index = typeof saved.index === 'number' ? saved.index : 0;
+    const song = saved.queue[index];
+    if (!song || typeof song.uri !== 'string' || !song.uri) return;
+    if (saved.queue.some((entry) => entry.online)) return;
+
+    let position = 0;
+    const posRaw = await AsyncStorage.getItem(POSITION_KEY);
+    if (posRaw) {
+      const savedPos = JSON.parse(posRaw) as SavedPosition;
+      if (savedPos.id === song.id && typeof savedPos.position === 'number') {
+        position = Math.max(0, savedPos.position);
+      }
+    }
+    if (song.duration > 0 && position > song.duration - RESTART_WINDOW_S) position = 0;
+
+    baseOrder = saved.queue;
+    update({
+      queue: saved.queue,
+      index,
+      currentSong: song,
+      position,
+      duration: song.duration || 0,
+      isPlaying: false,
+      shuffle,
+      repeat,
+    });
+
+    player?.replace(song.uri);
+    applyLockScreen(song);
+    if (position > 0) pendingSeek = position;
+    // Don't let the pre-seek status tick overwrite the saved position with 0.
+    lastPositionSave = Date.now();
+  } catch {
+    // a corrupt or outdated saved session must never block startup
+  }
+}
+
 /** Idempotent player init; safe to call from several places. */
 export function initPlayer(): Promise<void> {
   if (!initPromise) {
@@ -183,6 +326,19 @@ async function createPlayer(): Promise<void> {
   player.loop = repeat === 'track';
   player.addListener('playbackStatusUpdate', onStatus);
   update({ shuffle, repeat });
+
+  // Android kills the app without warning; write the session down on the way out.
+  AppState.addEventListener('change', (state) => {
+    if (state === 'active') return;
+    if (queueSaveTimer) {
+      clearTimeout(queueSaveTimer);
+      queueSaveTimer = null;
+    }
+    saveQueue();
+    savePosition();
+  });
+
+  await restoreSession();
 }
 
 /** Load a library into the queue and start at `startIndex` (shuffle aware). */
@@ -285,11 +441,12 @@ export async function toggleShuffle(): Promise<void> {
     return;
   }
 
-  const rest = (baseOrder.length >= snapshot.queue.length ? baseOrder : snapshot.queue).filter(
-    (song) => song.id !== current.id,
-  );
-  const queue = shuffle ? [current, ...shuffled(rest)] : [...baseOrder];
-  const index = shuffle ? 0 : Math.max(0, baseOrder.findIndex((song) => song.id === current.id));
+  // A restored session has no remembered library order, so fall back to the
+  // queue we have rather than un-shuffling into an empty list.
+  const order = baseOrder.length >= snapshot.queue.length ? baseOrder : snapshot.queue;
+  const rest = order.filter((song) => song.id !== current.id);
+  const queue = shuffle ? [current, ...shuffled(rest)] : [...order];
+  const index = shuffle ? 0 : Math.max(0, order.findIndex((song) => song.id === current.id));
 
   update({ shuffle, queue, index });
   await persist();
