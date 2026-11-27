@@ -1,34 +1,23 @@
-import { useCallback, useEffect, useState } from 'react';
-import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
-import TrackPlayer, { Event } from 'react-native-track-player';
-import type { Track } from 'react-native-track-player';
+import { useCallback, useState } from 'react';
+import { FlatList, StyleSheet, Text, View } from 'react-native';
+import { useQueue } from '../hooks/usePlayer';
+import { jumpTo, reorderQueue } from '../services/player';
+import { DraggableQueueRow } from '../components/DraggableQueueRow';
+import { SONG_ROW_HEIGHT } from '../components/SongRow';
 import { theme } from '../theme';
+import type { Song } from '../types';
 
 export function QueueScreen() {
-  const [queue, setQueue] = useState<Track[]>([]);
-  const [currentIndex, setCurrentIndex] = useState<number | undefined>(undefined);
+  const { queue, index } = useQueue();
+  const [dragging, setDragging] = useState(false);
 
-  const refresh = useCallback(async () => {
-    try {
-      const [q, idx] = await Promise.all([
-        TrackPlayer.getQueue(),
-        TrackPlayer.getActiveTrackIndex(),
-      ]);
-      setQueue(q);
-      setCurrentIndex(idx);
-    } catch {
-      setQueue([]);
-      setCurrentIndex(undefined);
-    }
-  }, []);
-
-  useEffect(() => {
-    refresh();
-    const sub = TrackPlayer.addEventListener(Event.PlaybackActiveTrackChanged, () => {
-      refresh();
-    });
-    return () => sub.remove();
-  }, [refresh]);
+  const handleJump = useCallback(
+    (song: Song) => {
+      const target = queue.findIndex((item) => item.id === song.id);
+      if (target >= 0) jumpTo(target);
+    },
+    [queue],
+  );
 
   if (queue.length === 0) {
     return (
@@ -39,65 +28,58 @@ export function QueueScreen() {
   }
 
   return (
-    <FlatList
-      data={queue}
-      keyExtractor={(item, index) => item.id ?? String(index)}
-      contentContainerStyle={styles.list}
-      renderItem={({ item, index }) => {
-        const isCurrent = index === currentIndex;
-        return (
-          <Pressable
-            style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
-            onPress={() => TrackPlayer.skip(index)}
-          >
-            <Text style={[styles.idx, isCurrent && styles.idxCurrent]}>{index + 1}</Text>
-            <View style={styles.meta}>
-              <Text numberOfLines={1} style={[styles.title, isCurrent && styles.titleCurrent]}>
-                {item.title ?? 'Untitled'}
-              </Text>
-              <Text numberOfLines={1} style={styles.artist}>
-                {item.artist ?? 'Unknown'}
-              </Text>
-            </View>
-            {isCurrent ? (
-              <View style={styles.currentDot} />
-            ) : (
-              <View style={styles.chevron}>
-                <Text style={styles.chevronText}>›</Text>
-              </View>
-            )}
-          </Pressable>
-        );
-      }}
-    />
+    <View style={styles.screen}>
+      <Text style={styles.hint}>HOLD THE ≡ HANDLE AND DRAG TO REORDER</Text>
+      <FlatList
+        data={queue}
+        keyExtractor={(item, i) => item.id ?? String(i)}
+        contentContainerStyle={styles.list}
+        getItemLayout={(_, i) => ({ length: SONG_ROW_HEIGHT, offset: SONG_ROW_HEIGHT * i, index: i })}
+        initialNumToRender={12}
+        maxToRenderPerBatch={10}
+        windowSize={9}
+        removeClippedSubviews={false}
+        // Dragging a row must not also scroll the list underneath it.
+        scrollEnabled={!dragging}
+        renderItem={({ item, index: rowIndex }) => (
+          <DraggableQueueRow
+            song={item}
+            index={rowIndex}
+            total={queue.length}
+            isCurrent={rowIndex === index}
+            onPress={handleJump}
+            onDrop={reorderQueue}
+            onDragChange={setDragging}
+          />
+        )}
+      />
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  list: { paddingBottom: theme.spacing.xl },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: theme.spacing.md,
-    paddingHorizontal: theme.spacing.lg,
-    paddingVertical: theme.spacing.sm,
-  },
-  rowPressed: { backgroundColor: theme.colors.cardPressed },
-  idx: {
-    width: 24,
-    textAlign: 'center',
+  screen: { flex: 1, backgroundColor: theme.colors.bg },
+  hint: {
     color: theme.colors.textMuted,
     fontFamily: theme.fonts.mono,
-    fontSize: 13,
+    fontSize: 10,
+    letterSpacing: 0.6,
+    paddingHorizontal: theme.spacing.lg,
+    paddingTop: theme.spacing.md,
+    paddingBottom: theme.spacing.sm,
   },
-  idxCurrent: { color: theme.colors.textPrimary },
-  meta: { flex: 1 },
-  title: { color: theme.colors.textPrimary, fontFamily: theme.fonts.bodyMedium, fontSize: 15 },
-  titleCurrent: { color: theme.colors.accent },
-  artist: { color: theme.colors.textSecondary, fontFamily: theme.fonts.body, fontSize: 13, marginTop: 1 },
-  chevron: { width: 24, alignItems: 'center' },
-  chevronText: { color: theme.colors.textMuted, fontSize: 18, lineHeight: 20 },
-  currentDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: theme.colors.textPrimary },
-  empty: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: theme.spacing.xxl },
-  emptyText: { color: theme.colors.textMuted, fontFamily: theme.fonts.body, fontSize: 14, textAlign: 'center' },
+  list: { paddingBottom: theme.spacing.xl },
+  empty: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: theme.spacing.xxl,
+    backgroundColor: theme.colors.bg,
+  },
+  emptyText: {
+    color: theme.colors.textMuted,
+    fontFamily: theme.fonts.body,
+    fontSize: 14,
+    textAlign: 'center',
+  },
 });

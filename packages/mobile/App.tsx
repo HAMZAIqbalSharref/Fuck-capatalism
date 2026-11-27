@@ -1,5 +1,4 @@
-import { useEffect } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useState } from 'react';
 import { StatusBar } from 'expo-status-bar';
 import { useFonts } from 'expo-font';
 import {
@@ -16,7 +15,9 @@ import { DefaultTheme, NavigationContainer } from '@react-navigation/native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { RootNavigator } from './src/navigation/RootNavigator';
 import { initDb } from './src/db';
-import { setupPlayer } from './src/services/trackPlayer';
+import { loadLibrary } from './src/store/library';
+import { initPlayer } from './src/services/player';
+import { BrandSplash } from './src/components/BrandSplash';
 import { theme } from './src/theme';
 
 const navTheme = {
@@ -33,6 +34,9 @@ const navTheme = {
 };
 
 export default function App() {
+  const [showSplash, setShowSplash] = useState(true);
+  const hideSplash = useCallback(() => setShowSplash(false), []);
+
   const [fontsLoaded] = useFonts({
     Geist_400Regular,
     Geist_500Medium,
@@ -43,13 +47,13 @@ export default function App() {
   });
 
   useEffect(() => {
-    initDb();
-    setupPlayer();
+    // Opens the DB (running any one-time migration) before the first query.
+    initDb()
+      .then(loadLibrary)
+      .catch(() => undefined);
+    // creates the audio player and restores shuffle/repeat preferences
+    initPlayer().catch(() => undefined);
   }, []);
-
-  if (!fontsLoaded) {
-    return <SplashScreen />;
-  }
 
   return (
     <SafeAreaProvider>
@@ -57,37 +61,9 @@ export default function App() {
         <RootNavigator />
         <StatusBar style="light" />
       </NavigationContainer>
+      {showSplash ? (
+        <BrandSplash ready={fontsLoaded} onDone={hideSplash} />
+      ) : null}
     </SafeAreaProvider>
   );
 }
-
-/** Shown while fonts load — the app's "anti-rebellion" fade-in splash. */
-function SplashScreen() {
-  return (
-    <View style={styles.splash}>
-      <Text style={styles.splashLogo}>FUCK CAPITALISM</Text>
-      <Text style={styles.splashTag}>your music · no subscriptions · fully offline</Text>
-    </View>
-  );
-}
-
-const styles = StyleSheet.create({
-  splash: {
-    flex: 1,
-    backgroundColor: theme.colors.bg,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: theme.spacing.md,
-  },
-  splashLogo: {
-    color: theme.colors.textPrimary,
-    fontFamily: theme.fonts.bodyBold,
-    fontSize: 24,
-    letterSpacing: 1,
-  },
-  splashTag: {
-    color: theme.colors.textMuted,
-    fontFamily: theme.fonts.mono,
-    fontSize: 12,
-  },
-});

@@ -1,9 +1,67 @@
 # Running the Android app
 
-This app is **Expo SDK 57 (React Native)**, Android-only, fully offline. It uses two
-native libraries — `react-native-track-player` (background playback + lockscreen
-controls) and the Android Storage Access Framework (folder picking for import) —
-so it **cannot run in Expo Go**. It needs a real development build.
+This app is **Expo SDK 57 (React Native)**, Android-only, fully offline. It uses
+native modules — `expo-audio` (background playback + lockscreen controls) and the
+Android Storage Access Framework (folder picking for import) — so it **cannot run
+in Expo Go**. It needs a development build.
+
+## Fast preview loop — scan a QR code, no APK download, no re-import
+
+Expo Go can't load this app, but the **development build is the Expo Go
+equivalent**: install its APK *once*, then every code change shows up over Wi-Fi
+in seconds. The library you already imported stays in place the whole time,
+because the app is never reinstalled — only its JavaScript is replaced.
+
+**One-time setup** — install the development APK (it replaces the preview app but
+**keeps its data**, same package name and signing key):
+
+https://expo.dev/artifacts/eas/imXWMqdnkCn8QBzlAHOZR6I55gTxUJQogBV1d6NP1OM.apk
+
+**Every time you change code:**
+
+```sh
+cd packages/mobile
+npm run dev          # = npx expo start --dev-client
+```
+
+A QR code appears in the terminal.
+
+1. Phone and PC on the **same Wi-Fi**.
+2. In the dev build's launcher, tap **Scan QR code** (or scan with the phone
+   camera / Google Lens and open the link).
+3. The app loads from your PC. Edit a file, hit save → it reloads instantly
+   (Fast Refresh). No APK, no `Import`, no 10-minute wait.
+4. `npm run dev:tunnel` if your router blocks the LAN (slower, but works from
+   anywhere; it may install `@expo/ngrok` on first run).
+
+When you're done for the day, just close the app. Reopening the dev build later
+offers the saved dev server URL again.
+
+### Why re-importing keeps happening
+
+App data (the SQLite library + copied MP3s) is deleted in exactly two cases: you
+**uninstall** the app, or Android does it for you because the install is a
+different signing key / lower version code. Installing a newer APK *over* the
+old one is an upgrade and keeps everything. So: never uninstall, never "clear
+storage" — install over. Both APKs here share package `com.fuckcapitalism.mobile`
+and the same EAS keystore, so switching between them is safe.
+
+### Checking the release build without reinstalling
+
+For a final look at how the shipping app behaves, don't rebuild — push the JS
+only. The `preview` build has `expo-updates` and a `preview` channel:
+
+```sh
+cd packages/mobile
+EAS_NO_VCS=1 npm run push        # publishes the current JS to the preview channel
+```
+
+Then **fully close the preview app and open it again, twice**: the first launch
+downloads the update in the background, the second one runs it. Your library is
+untouched — nothing is installed, only a JS bundle (~2.6 MB) is swapped.
+
+Rebuild an APK (`--profile preview`) only when something *native* changes — a new
+expo module, a permission, an app icon, or `app.json`.
 
 ## Option A — EAS Build: build in the cloud, no Android Studio (recommended)
 

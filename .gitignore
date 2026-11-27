@@ -1,6 +1,12 @@
 node_modules/
 dist/
+.expo/
 .env
 *.log
 .DS_Store
 Thumbs.db
+# downloaded audio + fetch state
+downloads/
+Songs downloads/
+downloads-test/
+tools/**/.work/

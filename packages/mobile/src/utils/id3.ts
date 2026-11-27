@@ -23,7 +23,10 @@ export interface Id3Tags {
   artwork?: Id3Artwork;
 }
 
-const TAG_ID3 = 0x494433; // 'ID3'
+/** 'ID3' — the 4th byte of the header is the tag version, not part of the id. */
+function hasId3Header(b: Uint8Array): boolean {
+  return b[0] === 0x49 && b[1] === 0x44 && b[2] === 0x33;
+}
 
 function readUInt32BE(b: Uint8Array, o: number): number {
   return (((b[o] << 24) | (b[o + 1] << 16) | (b[o + 2] << 8) | b[o + 3]) >>> 0);
@@ -129,10 +132,27 @@ function utf16ToString(bytes: Uint8Array, start: number, end: number, expectBom:
   return out;
 }
 
+/**
+ * Plenty of files label UTF-8 text as Latin-1, which shows up as mojibake
+ * ("27hâ¹$ "). If those high bytes decode cleanly as UTF-8, trust that instead.
+ */
+function utf8IfValid(bytes: Uint8Array, start: number, end: number): string | null {
+  let hasHighBit = false;
+  for (let i = start; i < end; i++) {
+    if (bytes[i] >= 0x80) {
+      hasHighBit = true;
+      break;
+    }
+  }
+  if (!hasHighBit) return null;
+  const text = utf8ToString(bytes, start, end);
+  return text.includes('?') ? null : text;
+}
+
 function decodeText(bytes: Uint8Array, start: number, end: number, encoding: number, version: number): string {
   switch (encoding) {
     case 0:
-      return latin1ToString(bytes, start, end);
+      return utf8IfValid(bytes, start, end) ?? latin1ToString(bytes, start, end);
     case 1:
       return utf16ToString(bytes, start, end, true);
     case 2:
@@ -163,9 +183,18 @@ function deUnsynchronise(data: Uint8Array): Uint8Array {
 }
 
 export function parseId3(bytes: Uint8Array): Id3Tags | undefined {
-  if (bytes.length >= 10 && readUInt32BE(bytes, 0) === TAG_ID3) {
-    return parseId3v2(bytes);
+  if (bytes.length >= 10 && hasId3Header(bytes)) {
+    const tags = parseId3v2(bytes);
+    // An ID3v2 block can exist even when it carries nothing we use, in which
+    // case the ID3v1 block at the end of the file may still have the basics.
+    if (tags.title || tags.artist) return tags;
+    const legacy = parseId3v1(bytes);
+    return legacy ? { ...legacy, ...tags } : tags;
   }
+  return parseId3v1(bytes);
+}
+
+function parseId3v1(bytes: Uint8Array): Id3Tags | undefined {
   // ID3v1 lives in the last 128 bytes.
   if (bytes.length >= 128) {
     const o = bytes.length - 128;

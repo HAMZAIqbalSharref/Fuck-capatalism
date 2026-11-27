@@ -1,0 +1,24 @@
+# EAS CLI archives everything starting at the git repository root, and it only
+# reads .easignore from that root (packages/mobile/.easignore is ignored).
+# Negation rules ("!dir") do not work here, so exclude the noise by name.
+# Only packages/mobile is needed to build the app.
+
+# local library + downloader data (GBs of audio)
+Songs downloads/
+liked songs/
+tools/
+
+# notes / editor state
+design md/
+.freebuff/
+
+# git history (548 MB pack; the build does not need it)
+.git/
+
+# generated folders
+node_modules/
+packages/mobile/node_modules/
+packages/mobile/.expo/
+packages/mobile/android/
+packages/mobile/ios/
+*.log

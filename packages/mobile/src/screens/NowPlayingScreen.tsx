@@ -1,11 +1,19 @@
-import { useState } from 'react';
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
-import type { GestureResponderEvent } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image } from 'expo-image';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import TrackPlayer, { useActiveTrack, useIsPlaying, useProgress } from 'react-native-track-player';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../navigation/RootNavigator';
+import { usePlayer } from '../hooks/usePlayer';
+import {
+  cycleRepeat,
+  next,
+  previous,
+  seekTo,
+  togglePlayPause,
+  toggleShuffle,
+} from '../services/player';
+import { SeekBar } from '../components/SeekBar';
 import { theme } from '../theme';
 import { formatTime } from '../utils/format';
 
@@ -13,22 +21,12 @@ type Props = NativeStackScreenProps<RootStackParamList, 'NowPlaying'>;
 
 export function NowPlayingScreen({ navigation }: Props) {
   const insets = useSafeAreaInsets();
-  const track = useActiveTrack();
-  const { playing } = useIsPlaying();
-  const { position, duration } = useProgress(500);
-  const [barWidth, setBarWidth] = useState(0);
+  const { currentSong, isPlaying, position, duration, shuffle, repeat } = usePlayer();
 
-  const dur = duration || track?.duration || 0;
+  const dur = duration || currentSong?.duration || 0;
   const pos = Math.min(position || 0, dur || 0);
-  const ratio = dur > 0 ? Math.min(1, Math.max(0, pos / dur)) : 0;
 
-  const onSeek = (e: GestureResponderEvent) => {
-    if (barWidth <= 0 || dur <= 0) return;
-    const x = e.nativeEvent.locationX;
-    TrackPlayer.seekTo(Math.max(0, Math.min(1, x / barWidth)) * dur);
-  };
-
-  if (!track) {
+  if (!currentSong) {
     return (
       <View style={[styles.screen, { paddingTop: insets.top }]}>
         <Pressable onPress={() => navigation.goBack()} style={styles.close} hitSlop={12}>
@@ -41,8 +39,8 @@ export function NowPlayingScreen({ navigation }: Props) {
     );
   }
 
-  const isPlaying = !!playing;
-  const hasArt = typeof track.artwork === 'string' && track.artwork.startsWith('file://');
+  const hasArt =
+    typeof currentSong.albumArt === 'string' && currentSong.albumArt.startsWith('file://');
 
   return (
     <View style={[styles.screen, { paddingTop: insets.top }]}>
@@ -52,7 +50,13 @@ export function NowPlayingScreen({ navigation }: Props) {
 
       <View style={styles.artWrap}>
         {hasArt ? (
-          <Image source={{ uri: track.artwork }} style={styles.art} />
+          <Image
+            source={currentSong.albumArt as string}
+            style={styles.art}
+            contentFit="cover"
+            cachePolicy="memory-disk"
+            transition={150}
+          />
         ) : (
           <View style={[styles.art, styles.artFallback]}>
             <Ionicons name="musical-notes-outline" size={64} color={theme.colors.textMuted} />
@@ -62,25 +66,20 @@ export function NowPlayingScreen({ navigation }: Props) {
 
       <View style={styles.meta}>
         <Text numberOfLines={2} style={styles.title}>
-          {track.title}
+          {currentSong.title}
         </Text>
         <Text numberOfLines={1} style={styles.artist}>
-          {track.artist}
+          {currentSong.artist}
         </Text>
-        {track.album ? (
+        {currentSong.album ? (
           <Text numberOfLines={1} style={styles.album}>
-            {track.album}
+            {currentSong.album}
           </Text>
         ) : null}
       </View>
 
-      <View
-        style={styles.seekWrap}
-        onLayout={(e) => setBarWidth(e.nativeEvent.layout.width)}
-      >
-        <Pressable style={styles.seekBar} onPress={onSeek}>
-          <View style={[styles.seekFill, { width: `${ratio * 100}%` }]} />
-        </Pressable>
+      <View style={styles.seekWrap}>
+        <SeekBar position={pos} duration={dur} onSeek={seekTo} />
         <View style={styles.timeRow}>
           <Text style={styles.time}>{formatTime(pos)}</Text>
           <Text style={styles.time}>{formatTime(dur)}</Text>
@@ -88,24 +87,60 @@ export function NowPlayingScreen({ navigation }: Props) {
       </View>
 
       <View style={styles.controls}>
-        <Pressable hitSlop={8} onPress={() => TrackPlayer.skipToPrevious()}>
+        <Pressable
+          style={styles.modeBtn}
+          hitSlop={8}
+          onPress={toggleShuffle}
+          accessibilityRole="button"
+          accessibilityState={{ selected: shuffle }}
+          accessibilityLabel={shuffle ? 'Shuffle on' : 'Shuffle off'}
+        >
+          <Ionicons
+            name="shuffle"
+            size={24}
+            color={shuffle ? theme.colors.textPrimary : theme.colors.textMuted}
+          />
+          <View style={[styles.modeDot, !shuffle && styles.modeDotHidden]} />
+        </Pressable>
+        <Pressable hitSlop={8} onPress={previous}>
           <Ionicons name="play-skip-back" size={34} color={theme.colors.textPrimary} />
         </Pressable>
-        <Pressable
-          style={styles.playBtn}
-          onPress={() => (isPlaying ? TrackPlayer.pause() : TrackPlayer.play())}
-        >
+        <Pressable style={styles.playBtn} onPress={togglePlayPause}>
           <Ionicons name={isPlaying ? 'pause' : 'play'} size={34} color={theme.colors.bg} />
         </Pressable>
-        <Pressable hitSlop={8} onPress={() => TrackPlayer.skipToNext()}>
+        <Pressable hitSlop={8} onPress={next}>
           <Ionicons name="play-skip-forward" size={34} color={theme.colors.textPrimary} />
+        </Pressable>
+        <Pressable
+          style={styles.modeBtn}
+          hitSlop={8}
+          onPress={cycleRepeat}
+          accessibilityRole="button"
+          accessibilityState={{ selected: repeat !== 'off' }}
+          accessibilityLabel={
+            repeat === 'track' ? 'Repeat one' : repeat === 'queue' ? 'Repeat all' : 'Repeat off'
+          }
+        >
+          <Ionicons
+            name="repeat"
+            size={24}
+            color={repeat === 'off' ? theme.colors.textMuted : theme.colors.textPrimary}
+          />
+          {repeat === 'track' ? <Text style={styles.repeatOne}>1</Text> : null}
+          <View style={[styles.modeDot, repeat === 'off' && styles.modeDotHidden]} />
         </Pressable>
       </View>
 
-      <Pressable style={styles.queueBtn} onPress={() => navigation.navigate('Queue')}>
-        <Ionicons name="list" size={20} color={theme.colors.textSecondary} />
-        <Text style={styles.queueText}>Up next</Text>
-      </Pressable>
+      <View style={styles.actionsRow}>
+        <Pressable style={styles.actionBtn} onPress={() => navigation.navigate('Lyrics')}>
+          <Ionicons name="document-text-outline" size={18} color={theme.colors.textSecondary} />
+          <Text style={styles.actionText}>Lyrics</Text>
+        </Pressable>
+        <Pressable style={styles.actionBtn} onPress={() => navigation.navigate('Queue')}>
+          <Ionicons name="list" size={18} color={theme.colors.textSecondary} />
+          <Text style={styles.actionText}>Up next</Text>
+        </Pressable>
+      </View>
     </View>
   );
 }
@@ -128,17 +163,26 @@ const styles = StyleSheet.create({
   title: { color: theme.colors.textPrimary, fontFamily: theme.fonts.bodyBold, fontSize: 22, lineHeight: 28 },
   artist: { color: theme.colors.textSecondary, fontFamily: theme.fonts.bodyMedium, fontSize: 16 },
   album: { color: theme.colors.textMuted, fontFamily: theme.fonts.body, fontSize: 14 },
-  seekWrap: { gap: 6, marginBottom: theme.spacing.lg },
-  seekBar: { height: 24, justifyContent: 'center' },
-  seekFill: { height: 4, borderRadius: 2, backgroundColor: theme.colors.textPrimary },
+  seekWrap: { gap: 2, marginBottom: theme.spacing.lg },
   timeRow: { flexDirection: 'row', justifyContent: 'space-between' },
   time: { color: theme.colors.textMuted, fontFamily: theme.fonts.mono, fontSize: 11 },
   controls: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: theme.spacing.xxl,
+    gap: theme.spacing.xl,
     marginBottom: theme.spacing.xl,
+  },
+  modeBtn: { alignItems: 'center', paddingHorizontal: 2 },
+  modeDot: { width: 4, height: 4, borderRadius: 2, backgroundColor: theme.colors.textPrimary, marginTop: 3 },
+  modeDotHidden: { opacity: 0 },
+  repeatOne: {
+    position: 'absolute',
+    top: -2,
+    right: -3,
+    color: theme.colors.textPrimary,
+    fontFamily: theme.fonts.monoMedium,
+    fontSize: 9,
   },
   playBtn: {
     width: 68,
@@ -148,13 +192,17 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: theme.colors.textPrimary,
   },
-  queueBtn: {
+  actionsRow: { flexDirection: 'row', gap: theme.spacing.md, marginBottom: theme.spacing.lg },
+  actionBtn: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
     paddingVertical: theme.spacing.md,
-    marginBottom: theme.spacing.lg,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    borderRadius: theme.radius.lg,
   },
-  queueText: { color: theme.colors.textSecondary, fontFamily: theme.fonts.bodyMedium, fontSize: 14 },
+  actionText: { color: theme.colors.textSecondary, fontFamily: theme.fonts.bodyMedium, fontSize: 14 },
 });

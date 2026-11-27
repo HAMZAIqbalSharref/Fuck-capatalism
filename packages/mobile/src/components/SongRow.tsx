@@ -1,20 +1,35 @@
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { memo } from 'react';
 import type { ReactNode } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image } from 'expo-image';
 import { theme } from '../theme';
 import type { Song } from '../types';
+
+/** Fixed row height — lets the list skip measuring and never blanks while scrolling. */
+export const SONG_ROW_HEIGHT = 64;
 
 interface SongRowProps {
   song: Song;
   isCurrent?: boolean;
-  onPress: () => void;
+  onPress: (song: Song) => void;
   right?: ReactNode;
 }
 
-export function SongRow({ song, isCurrent = false, onPress, right }: SongRowProps) {
+function SongRowInner({ song, isCurrent = false, onPress, right }: SongRowProps) {
   return (
-    <Pressable onPress={onPress} style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}>
+    <Pressable
+      onPress={() => onPress(song)}
+      style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
+    >
       {song.albumArt ? (
-        <Image source={{ uri: song.albumArt }} style={styles.art} />
+        <Image
+          source={song.albumArt}
+          style={styles.art}
+          contentFit="cover"
+          cachePolicy="memory-disk"
+          recyclingKey={song.id}
+          transition={0}
+        />
       ) : (
         <View style={[styles.art, styles.artFallback]}>
           <Text style={styles.artLetter}>{song.title.slice(0, 1).toUpperCase()}</Text>
@@ -33,12 +48,14 @@ export function SongRow({ song, isCurrent = false, onPress, right }: SongRowProp
   );
 }
 
+export const SongRow = memo(SongRowInner);
+
 const styles = StyleSheet.create({
   row: {
+    height: SONG_ROW_HEIGHT,
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: theme.spacing.lg,
-    paddingVertical: theme.spacing.sm,
     gap: theme.spacing.md,
   },
   rowPressed: { backgroundColor: theme.colors.cardPressed },

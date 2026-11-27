@@ -1,83 +1,83 @@
-# ♪ Free Music Player
+# ♪ Fuck Capitalism — offline music player
 
-Import your Spotify liked songs and play them for free — no ads, no premium subscription.
+A personal Spotify replacement: bulk-download your liked songs once on a PC, copy
+them to your phone, and play them offline forever. No ads, no subscription, no API
+keys, no server.
 
 ## How it works
 
-1. **Connect Spotify** — You authorize the app to read your liked songs
-2. **Import** — We fetch all your liked songs and find matching YouTube videos
-3. **Play** — Audio streams from YouTube via `yt-dlp`, completely free
-
-## Prerequisites
-
-- **Node.js 18+**
-- **yt-dlp** — YouTube audio extractor
-  - Windows: `winget install yt-dlp`
-  - macOS: `brew install yt-dlp`
-  - Linux: `sudo apt install yt-dlp` or `pip install yt-dlp`
-- **Spotify Developer App** (free) — [https://developer.spotify.com/dashboard](https://developer.spotify.com/dashboard)
-- **YouTube Data API key** (free) — [Google Cloud Console](https://console.cloud.google.com/apis/library/youtube.googleapis.com)
-
-## Setup
-
-### 1. Spotify Developer App
-
-1. Go to [Spotify Developer Dashboard](https://developer.spotify.com/dashboard)
-2. Create a new app (name it whatever you want)
-3. Click **Settings** → **Edit Settings**
-4. Add `http://localhost:3001/api/auth/spotify/callback` as a **Redirect URI**
-5. Save, then copy your **Client ID** and **Client Secret**
-
-### 2. YouTube Data API
-
-1. Go to [Google Cloud Console](https://console.cloud.google.com/)
-2. Create a project (or select existing)
-3. Enable **YouTube Data API v3**
-4. Go to **Credentials** → **Create Credentials** → **API Key**
-5. Copy the API key
-
-### 3. Configure the app
-
-```bash
-# Copy the environment template
-cp .env.example .env
-
-# Edit .env with your credentials
-# Fill in SPOTIFY_CLIENT_ID, SPOTIFY_CLIENT_SECRET, and YOUTUBE_API_KEY
+```
+Exportify (CSV of your Spotify library)
+        │
+        ▼
+tools/fetch-tracks.mjs  ── yt-dlp + ffmpeg ──▶  downloads/*.mp3  (tagged + cover art)
+        │
+        ▼
+copy the folder to the phone
+        │
+        ▼
+packages/mobile  ── Import ──▶  local SQLite library  ──▶  playback
 ```
 
-### 4. Install and run
+The download step runs once on a PC and is resumable: re-running it after a fresh
+CSV export fetches only the songs you added since. Playback never touches the
+network.
+
+## 1. Download your library (PC)
+
+Needs Node 18+, `ffmpeg`, and `yt-dlp` on the machine. See **[tools/README.md](tools/README.md)**
+for the full setup.
 
 ```bash
-# Install dependencies
-npm install
-
-# Run both frontend and backend
-npm run dev
+node tools/fetch-tracks.mjs            # download everything missing
+node tools/fetch-tracks.mjs --report   # show done / missing / needs-a-listen
 ```
 
-The app will be available at **http://localhost:5173**
+Output lands in `downloads/` as `Artist - Title.mp3` with ID3 tags and embedded
+album art, ~190 kbps. Progress is tracked in `downloads/manifest.json`, so an
+interrupted run picks up where it stopped.
 
-## Tech Stack
+## 2. Install the app (Android)
 
-| Layer | Technology |
-|---|---|
-| Frontend | React 18, Vite, TypeScript, Dexie.js (IndexedDB) |
-| Backend | Node.js, Express, TypeScript |
-| Audio Source | YouTube via yt-dlp |
-| Auth | Spotify OAuth 2.0 |
+The app uses a native audio engine (`react-native-track-player`), so **Expo Go
+cannot run it** — you need a real build:
+
+```bash
+cd packages/mobile
+npx eas-cli@latest login
+npx eas-cli@latest build --platform android --profile preview
+```
+
+Download the APK from the printed link and install it.
+
+## 3. Import the music
+
+Copy the `downloads/` folder to the phone (USB → *Internal storage → Download*),
+then in the app: **Import → Choose music folder → select the folder → Import**.
+
+Songs are copied into app storage and read for tags + cover art. Re-importing is
+safe: songs already in the library are skipped by artist + title, so importing the
+same folder again only adds new files.
 
 ## Features
 
-- ✅ Import all Spotify liked songs
-- ✅ Play songs for free (YouTube audio)
-- ✅ Playlists — create, manage, reorder
-- ✅ Shuffle, repeat (all/one/none)
-- ✅ Queue management
-- ✅ Seek, volume, mute
-- ✅ Search your library
-- ✅ Mobile responsive
-- ✅ Zero ads, zero premium
+- Bulk import of a whole folder (hundreds of songs at once)
+- Fully offline playback — no server, no streaming, no ads
+- Play/pause, next/previous, seek by tapping the progress bar
+- Shuffle, repeat all, repeat one
+- Up-next queue, background + lockscreen playback
+
+Not built yet: remembering the playback position after the app is closed.
+
+## Repo layout
+
+| Path | What it is |
+|---|---|
+| `packages/mobile` | The app (Expo + React Native) |
+| `tools/fetch-tracks.mjs` | Bulk downloader: CSV → verified MP3s |
+| `liked songs/liked.csv` | Spotify export from Exportify |
+| `downloads/` | Finished MP3s (gitignored) |
+| `packages/backend`, `packages/frontend` | Old streaming prototype, unused |
 
 ## License
 

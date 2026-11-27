@@ -1,38 +1,53 @@
-import { useCallback } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useFocusEffect } from '@react-navigation/native';
-import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { useNavigation } from '@react-navigation/native';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
 import type { RootStackParamList } from '../navigation/RootNavigator';
 import { useLibrary } from '../hooks/useLibrary';
-import { SongRow } from '../components/SongRow';
-import { PlayerBar } from '../components/PlayerBar';
-import { playLibrary } from '../services/trackPlayer';
+import { useCurrentSongId } from '../hooks/usePlayer';
+import { SongRow, SONG_ROW_HEIGHT } from '../components/SongRow';
+import { SearchField } from '../components/SearchField';
+import { playSongs } from '../services/player';
 import { theme } from '../theme';
+import { filterSongs, queryTerms } from '../utils/search';
+import type { Song } from '../types';
 
-type Props = NativeStackScreenProps<RootStackParamList, 'Library'>;
-
-export function LibraryScreen({ navigation }: Props) {
+export function LibraryScreen() {
   const insets = useSafeAreaInsets();
-  const { songs, loaded, refresh } = useLibrary();
+  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const { songs, loaded } = useLibrary();
+  const currentId = useCurrentSongId();
+  const [query, setQuery] = useState('');
 
-  // Re-read the library whenever this screen regains focus (e.g. after import).
-  useFocusEffect(
-    useCallback(() => {
-      refresh();
-    }, [refresh]),
+  const terms = useMemo(() => queryTerms(query), [query]);
+  // No query = the whole library, exactly as before.
+  const visible = useMemo(
+    () => (terms.length === 0 ? songs : filterSongs(songs, terms)),
+    [songs, terms],
   );
 
-  const handlePlay = (index: number) => {
-    playLibrary(songs, index);
-  };
+  const handlePlay = useCallback(
+    (song: Song) => {
+      const index = visible.findIndex((item) => item.id === song.id);
+      playSongs(visible, Math.max(0, index));
+    },
+    [visible],
+  );
+
+  const renderItem = useCallback(
+    ({ item }: { item: Song }) => (
+      <SongRow song={item} isCurrent={item.id === currentId} onPress={handlePlay} />
+    ),
+    [currentId, handlePlay],
+  );
 
   return (
-    <View style={[styles.screen, { paddingTop: insets.top }]}>
+    <View style={[styles.screen, { paddingTop: insets.top + theme.spacing.lg }]}>
       <View style={styles.header}>
         <View style={styles.headerRow}>
-          <Text style={styles.logo}>FUCK CAPITALISM</Text>
+          <Text style={styles.title}>Library</Text>
           <Pressable
             style={styles.importBtn}
             onPress={() => navigation.navigate('Import')}
@@ -43,8 +58,15 @@ export function LibraryScreen({ navigation }: Props) {
           </Pressable>
         </View>
         <Text style={styles.subtitle}>
-          {songs.length} {songs.length === 1 ? 'song' : 'songs'} · offline
+          {terms.length > 0
+            ? `${visible.length} OF ${songs.length} MATCHES`
+            : `${songs.length} ${songs.length === 1 ? 'SONG' : 'SONGS'} · OFFLINE`}
         </Text>
+        {songs.length > 0 ? (
+          <View style={styles.searchWrap}>
+            <SearchField value={query} onChangeText={setQuery} placeholder="Find in library" />
+          </View>
+        ) : null}
       </View>
 
       {songs.length === 0 ? (
@@ -61,29 +83,40 @@ export function LibraryScreen({ navigation }: Props) {
         </View>
       ) : (
         <FlatList
-          data={songs}
+          data={visible}
           keyExtractor={(item) => item.id}
-          contentContainerStyle={styles.list}
-          renderItem={({ item, index }) => (
-            <SongRow song={item} onPress={() => handlePlay(index)} />
-          )}
+          renderItem={renderItem}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+          getItemLayout={(_, index) => ({
+            length: SONG_ROW_HEIGHT,
+            offset: SONG_ROW_HEIGHT * index,
+            index,
+          })}
+          initialNumToRender={14}
+          maxToRenderPerBatch={10}
+          windowSize={9}
+          removeClippedSubviews={false}
+          contentContainerStyle={visible.length === 0 ? styles.listEmpty : styles.list}
+          ListEmptyComponent={
+            <Text style={styles.emptyText}>No songs match “{query.trim()}”.</Text>
+          }
         />
       )}
-
-      <PlayerBar onOpen={() => navigation.navigate('NowPlaying')} />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: theme.colors.bg },
-  header: { paddingHorizontal: theme.spacing.lg, paddingBottom: theme.spacing.md, gap: 6 },
-  headerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+  header: { paddingHorizontal: theme.spacing.xl, paddingBottom: theme.spacing.md, gap: 6 },
+  headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  title: {
+    color: theme.colors.textPrimary,
+    fontFamily: theme.fonts.bodyBold,
+    fontSize: 32,
+    letterSpacing: -0.6,
   },
-  logo: { color: theme.colors.textPrimary, fontFamily: theme.fonts.bodyBold, fontSize: 20, letterSpacing: 0.5 },
   importBtn: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -94,8 +127,22 @@ const styles = StyleSheet.create({
     borderRadius: theme.radius.full,
   },
   importBtnText: { color: theme.colors.bg, fontFamily: theme.fonts.bodySemiBold, fontSize: 14 },
-  subtitle: { color: theme.colors.textMuted, fontFamily: theme.fonts.mono, fontSize: 12 },
-  list: { paddingBottom: theme.spacing.xl },
+  subtitle: {
+    color: theme.colors.textMuted,
+    fontFamily: theme.fonts.mono,
+    fontSize: 10,
+    letterSpacing: 0.6,
+  },
+  searchWrap: { marginTop: theme.spacing.md },
+  list: { paddingBottom: theme.spacing.lg },
+  listEmpty: { paddingTop: theme.spacing.xxl },
+  emptyText: {
+    color: theme.colors.textMuted,
+    fontFamily: theme.fonts.body,
+    fontSize: 14,
+    textAlign: 'center',
+    paddingHorizontal: theme.spacing.xxl,
+  },
   empty: {
     flex: 1,
     alignItems: 'center',
