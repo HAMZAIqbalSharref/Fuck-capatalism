@@ -67,6 +67,29 @@ function listAudio(dir = DIR, depth = 0, out = []) {
 
 const relative = (full) => path.relative(DIR, full).split(path.sep).join('/');
 
+/**
+ * Playlists recorded by fetch-tracks.mjs in <DIR>/library.json, with any file
+ * that has since been deleted dropped out. Without that index (a hand-made
+ * folder) the phone simply gets the flat library, as before.
+ */
+function playlists() {
+  let index;
+  try {
+    index = JSON.parse(fs.readFileSync(path.join(DIR, 'library.json'), 'utf8'));
+  } catch {
+    return [];
+  }
+  return (index.playlists || [])
+    .map((entry) => ({
+      name: String(entry.name || 'Playlist'),
+      source: String(entry.source || ''),
+      tracks: (entry.tracks || [])
+        .filter((file) => fs.existsSync(path.join(DIR, file)))
+        .map((file) => String(file).split(path.sep).join('/')),
+    }))
+    .filter((entry) => entry.tracks.length > 0);
+}
+
 function manifest() {
   const songs = listAudio().map((full) => {
     let size = 0;
@@ -83,6 +106,7 @@ function manifest() {
     count: songs.length,
     totalBytes: songs.reduce((sum, s) => sum + s.size, 0),
     songs,
+    playlists: playlists(),
   };
 }
 

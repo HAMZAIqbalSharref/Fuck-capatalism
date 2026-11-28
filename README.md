@@ -154,6 +154,12 @@ tags and cover art, and adds it to the library. The address is remembered, so th
 next pull is one tap. Nothing is uploaded, no account is involved, and it only
 works on the same Wi-Fi.
 
+Playlists come across too. The downloader records which playlist each file came
+from in `downloads/library.json`, the server passes that along, and the app
+recreates each playlist under **Library → Playlists** with the Spotify name and
+order. Pulling the same playlist again updates it rather than adding a duplicate,
+and a CSV run fills **Liked Songs**.
+
 **From a folder on the phone.** Copy the folder over however you like (USB, cloud,
 Telegram), then **Import → Choose music folder → select it → Import**.
 
@@ -166,6 +172,11 @@ tags fall back to `Artist - Title.mp3` from the filename.
 **Library**
 - Bulk import of a whole folder, hundreds of songs in one go, with a progress readout
 - Local SQLite library with fast, indexed search inside the Library tab
+- **Playlists, the way Spotify does them**: every imported Spotify playlist is its own
+  collection in the Library tab, with its own name, order and cover. Liked Songs is a
+  built-in collection you add to with the heart on Now Playing. A song shared by two
+  playlists is stored once, and removing it from one playlist leaves the file, the
+  library and the other playlists alone
 - Artwork cached with `expo-image`; fixed-height rows so long lists scroll smoothly
 
 **Playback**
@@ -197,11 +208,11 @@ tags fall back to `Artist - Title.mp3` from the filename.
 |---|---|
 | `apk/` | Prebuilt, installable APKs — current one is `fuck-capitalism-0.1.0.apk` |
 | `packages/mobile` | The Android app (Expo SDK 57, React Native 0.86) |
-| `packages/mobile/src/screens` | Home, Search, Library, Import, Now Playing, Queue, Lyrics |
+| `packages/mobile/src/screens` | Home, Search, Library, Playlist, Import, Now Playing, Queue, Lyrics |
 | `packages/mobile/src/services` | `player` (expo-audio + queue), `lyrics` (LRCLIB), `online` (Audius), `mediaLibrary` (SAF import), `libraryTransfer` (Wi-Fi pull) |
 | `packages/mobile/src/db` | SQLite schema, migrations, queries |
 | `packages/mobile/src/store` | Shared library state (one load for the whole app) |
-| `tools/fetch-tracks.mjs` | Bulk downloader: Spotify link or CSV → verified MP3s |
+| `tools/fetch-tracks.mjs` | Bulk downloader: Spotify link or CSV → verified MP3s + a playlist index |
 | `tools/serve-library.mjs` | Serves `downloads/` on the LAN so the phone can pull it |
 | `liked songs/liked.csv` | Optional Spotify export from Exportify, for Liked Songs |
 | `design md/` | Design specs, HTML mockups and screenshots for each screen |
@@ -227,6 +238,9 @@ tracks, `--report` prints what's missing, `--limit 5` is a smoke test, and
 ## Known limits
 
 - **Android only.** No iOS build is configured, and the folder import uses Android's picker.
+- **Playlists only arrive over the Wi-Fi pull.** A folder import adds songs to the
+  library but not to any playlist, because the playlist index (`library.json`) is
+  written next to the downloads on the PC and only the server sends it.
 - **The Wi-Fi pull needs the app's cleartext-HTTP permission** (it ships enabled) and
   both devices on the same network. A phone on mobile data, or a PC behind client
   isolation, will not reach the server.

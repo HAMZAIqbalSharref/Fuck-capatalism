@@ -15,11 +15,20 @@ export interface RemoteSong {
   size: number;
 }
 
+/** One playlist the PC recorded (from the Spotify link that filled the folder). */
+export interface RemotePlaylist {
+  name: string;
+  source?: string;
+  /** File names, relative to the served folder, in the playlist's order. */
+  tracks: string[];
+}
+
 export interface RemoteManifest {
   folder?: string;
   count: number;
   totalBytes: number;
   songs: RemoteSong[];
+  playlists?: RemotePlaylist[];
 }
 
 export interface DownloadedFile {
@@ -70,7 +79,7 @@ async function resetIncomingDir(): Promise<string> {
   return dir;
 }
 
-function baseName(path: string): string {
+export function baseName(path: string): string {
   const tail = path.split('/').pop() ?? path;
   try {
     return decodeURIComponent(tail);

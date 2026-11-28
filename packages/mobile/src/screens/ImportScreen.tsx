@@ -20,10 +20,13 @@ import {
   scanPending,
 } from '../services/mediaLibrary';
 import {
+  baseName,
   downloadLibrary,
   fetchRemoteManifest,
   normaliseAddress,
 } from '../services/libraryTransfer';
+import type { RemotePlaylist } from '../services/libraryTransfer';
+import { setPlaylistTracks, upsertPlaylist } from '../db';
 import { refreshLibrary } from '../store/library';
 import type { ImportResult, PendingSong } from '../types';
 import { theme } from '../theme';
@@ -33,6 +36,28 @@ type Props = NativeStackScreenProps<RootStackParamList, 'Import'>;
 
 /** The last PC address, so a second pull is one tap instead of retyping. */
 const ADDRESS_KEY = 'library-server-address';
+
+/**
+ * The PC records which playlist each file came from, so a pull can recreate the
+ * playlists here instead of dumping everything into one list. Songs already in
+ * the library count too — they are only new to this playlist.
+ */
+async function saveRemotePlaylists(
+  playlists: RemotePlaylist[],
+  idsByFileName: Map<string, string>,
+): Promise<number> {
+  let saved = 0;
+  for (const playlist of playlists) {
+    const songIds = playlist.tracks
+      .map((track) => idsByFileName.get(baseName(track)))
+      .filter((id): id is string => Boolean(id));
+    if (songIds.length === 0) continue;
+    const id = await upsertPlaylist(playlist.name, playlist.source ?? '');
+    await setPlaylistTracks(id, songIds);
+    saved++;
+  }
+  return saved;
+}
 
 export function ImportScreen({ navigation }: Props) {
   const [pending, setPending] = useState<PendingSong[] | null>(null);
@@ -47,6 +72,7 @@ export function ImportScreen({ navigation }: Props) {
   const [address, setAddress] = useState('');
   const [pulling, setPulling] = useState(false);
   const [pullNote, setPullNote] = useState('');
+  const [savedPlaylists, setSavedPlaylists] = useState(0);
 
   useEffect(() => {
     AsyncStorage.getItem(ADDRESS_KEY)
@@ -64,6 +90,7 @@ export function ImportScreen({ navigation }: Props) {
     }
     setPulling(true);
     setResult(null);
+    setSavedPlaylists(0);
     setPullNote('Looking for your computer…');
     try {
       const manifest = await fetchRemoteManifest(base);
@@ -83,9 +110,14 @@ export function ImportScreen({ navigation }: Props) {
       }
 
       setPullNote(`Adding ${files.length} songs to the library…`);
-      const res = await ingestLocalFiles(files, (done, total, fileName) =>
-        setPullNote(fileName ? `Adding ${done}/${total} · ${fileName}` : 'Adding…'),
+      const ids = new Map<string, string>();
+      const res = await ingestLocalFiles(
+        files,
+        (done, total, fileName) =>
+          setPullNote(fileName ? `Adding ${done}/${total} · ${fileName}` : 'Adding…'),
+        (fileName, songId) => ids.set(fileName, songId),
       );
+      setSavedPlaylists(await saveRemotePlaylists(manifest.playlists ?? [], ids));
       await refreshLibrary();
       setResult(res);
     } catch (err) {
@@ -176,6 +208,11 @@ export function ImportScreen({ navigation }: Props) {
           <Text style={styles.resultBody}>
             {result.imported} imported · {result.skipped} already in library · {result.failed} failed
           </Text>
+          {savedPlaylists > 0 ? (
+            <Text style={styles.resultBody}>
+              {savedPlaylists} {savedPlaylists === 1 ? 'playlist' : 'playlists'} updated
+            </Text>
+          ) : null}
         </View>
       ) : (
         <>

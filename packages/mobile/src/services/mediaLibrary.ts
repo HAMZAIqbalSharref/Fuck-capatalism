@@ -3,6 +3,7 @@ import type { ImportResult, PendingSong, Song } from '../types';
 import {
   dedupeKeyOf,
   dedupeLibrary,
+  getSongIdByKey,
   getSongsForRepair,
   insertSongs,
   songExists,
@@ -268,9 +269,14 @@ export async function importUris(
  * already plain files in app storage, so there is no document provider to copy
  * from — only the move from the scratch folder into the library.
  */
+/**
+ * `onSong` reports the id behind every file, including the ones skipped as
+ * already-imported — a playlist needs those too, not just the new files.
+ */
 export async function ingestLocalFiles(
   files: { uri: string; fileName: string }[],
   onProgress?: (done: number, total: number, fileName: string) => void,
+  onSong?: (fileName: string, songId: string) => void,
 ): Promise<ImportResult> {
   const root = FileSystem.documentDirectory;
   if (!root) throw new Error('App storage is unavailable');
@@ -291,8 +297,12 @@ export async function ingestLocalFiles(
 
     try {
       const meta = await metadataFor(item.uri, item.fileName);
-      if (await songExists(dedupeKeyOf(meta.title, meta.artist, meta.album))) {
+      const existingId = await getSongIdByKey(
+        dedupeKeyOf(meta.title, meta.artist, meta.album),
+      );
+      if (existingId) {
         result.skipped++;
+        onSong?.(item.fileName, existingId);
         await FileSystem.deleteAsync(item.uri, { idempotent: true }).catch(() => undefined);
         continue;
       }
@@ -301,6 +311,7 @@ export async function ingestLocalFiles(
       await FileSystem.moveAsync({ from: item.uri, to: dest });
 
       const id = genId();
+      onSong?.(item.fileName, id);
       batch.push({
         id,
         title: meta.title,

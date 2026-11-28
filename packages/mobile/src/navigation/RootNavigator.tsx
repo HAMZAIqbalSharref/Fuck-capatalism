@@ -9,6 +9,7 @@ import { ImportScreen } from '../screens/ImportScreen';
 import { NowPlayingScreen } from '../screens/NowPlayingScreen';
 import { QueueScreen } from '../screens/QueueScreen';
 import { LyricsScreen } from '../screens/LyricsScreen';
+import { PlaylistScreen } from '../screens/PlaylistScreen';
 import { PlayerBar } from '../components/PlayerBar';
 import { theme } from '../theme';
 
@@ -18,6 +19,7 @@ export type RootStackParamList = {
   NowPlaying: undefined;
   Queue: undefined;
   Lyrics: undefined;
+  Playlist: { playlistId: string; name: string };
 };
 
 export type TabParamList = {
@@ -98,6 +100,11 @@ export function RootNavigator() {
         name="Lyrics"
         component={LyricsScreen}
         options={{ title: 'Lyrics', animation: 'slide_from_bottom' }}
+      />
+      <Stack.Screen
+        name="Playlist"
+        component={PlaylistScreen}
+        options={({ route }) => ({ title: route.params.name })}
       />
     </Stack.Navigator>
   );

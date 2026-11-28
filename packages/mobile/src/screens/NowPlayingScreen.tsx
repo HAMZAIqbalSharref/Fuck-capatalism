@@ -1,3 +1,4 @@
+import { useCallback, useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -14,6 +15,12 @@ import {
   toggleShuffle,
 } from '../services/player';
 import { SeekBar } from '../components/SeekBar';
+import {
+  addSongToPlaylist,
+  isSongInPlaylist,
+  LIKED_PLAYLIST_ID,
+  removeSongFromPlaylist,
+} from '../db';
 import { theme } from '../theme';
 import { formatTime } from '../utils/format';
 
@@ -22,6 +29,36 @@ type Props = NativeStackScreenProps<RootStackParamList, 'NowPlaying'>;
 export function NowPlayingScreen({ navigation }: Props) {
   const insets = useSafeAreaInsets();
   const { currentSong, isPlaying, position, duration, shuffle, repeat } = usePlayer();
+  const [liked, setLiked] = useState(false);
+  const songId = currentSong?.id;
+  // Streamed (Audius) tracks have no library row, so they cannot be liked.
+  const likeable = songId !== undefined && !currentSong?.online;
+
+  useEffect(() => {
+    if (!likeable || !songId) {
+      setLiked(false);
+      return;
+    }
+    let alive = true;
+    isSongInPlaylist(LIKED_PLAYLIST_ID, songId)
+      .then((value) => {
+        if (alive) setLiked(value);
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [songId, likeable]);
+
+  const toggleLiked = useCallback(async () => {
+    if (!likeable || !songId) return;
+    const next = !liked;
+    setLiked(next);
+    const change = next
+      ? addSongToPlaylist(LIKED_PLAYLIST_ID, songId)
+      : removeSongFromPlaylist(LIKED_PLAYLIST_ID, songId);
+    await change.catch(() => setLiked(!next));
+  }, [likeable, songId, liked]);
 
   const dur = duration || currentSong?.duration || 0;
   const pos = Math.min(position || 0, dur || 0);
@@ -44,9 +81,33 @@ export function NowPlayingScreen({ navigation }: Props) {
 
   return (
     <View style={[styles.screen, { paddingTop: insets.top }]}>
-      <Pressable onPress={() => navigation.goBack()} style={styles.close} hitSlop={12}>
-        <Ionicons name="chevron-down" size={26} color={theme.colors.textPrimary} />
-      </Pressable>
+      <View style={styles.topRow}>
+        <Pressable
+          onPress={() => navigation.goBack()}
+          hitSlop={12}
+          accessibilityRole="button"
+          accessibilityLabel="Close now playing"
+        >
+          <Ionicons name="chevron-down" size={26} color={theme.colors.textPrimary} />
+        </Pressable>
+        {likeable ? (
+          <Pressable
+            onPress={toggleLiked}
+            hitSlop={12}
+            accessibilityRole="button"
+            accessibilityState={{ selected: liked }}
+            accessibilityLabel={liked ? 'Remove from Liked Songs' : 'Add to Liked Songs'}
+          >
+            <Ionicons
+              name={liked ? 'heart' : 'heart-outline'}
+              size={24}
+              color={liked ? theme.colors.textPrimary : theme.colors.textMuted}
+            />
+          </Pressable>
+        ) : (
+          <View />
+        )}
+      </View>
 
       <View style={styles.artWrap}>
         {hasArt ? (
@@ -148,6 +209,12 @@ export function NowPlayingScreen({ navigation }: Props) {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: theme.colors.bg, paddingHorizontal: theme.spacing.xl },
   close: { marginTop: theme.spacing.md, alignSelf: 'flex-start' },
+  topRow: {
+    marginTop: theme.spacing.md,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
   empty: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   emptyText: { color: theme.colors.textMuted, fontFamily: theme.fonts.body, fontSize: 15 },
   artWrap: { flex: 1, alignItems: 'center', justifyContent: 'center' },
@@ -193,6 +260,7 @@ const styles = StyleSheet.create({
     backgroundColor: theme.colors.textPrimary,
   },
   actionsRow: { flexDirection: 'row', gap: theme.spacing.md, marginBottom: theme.spacing.lg },
+  // topRow keeps the old close-button spacing; `close` remains for the empty state.
   actionBtn: {
     flex: 1,
     flexDirection: 'row',

@@ -51,6 +51,10 @@ node tools/fetch-tracks.mjs --report         # what's missing / needs a listen
 - Progress is saved to `<out>/manifest.json`. **Ctrl-C and re-run is safe** —
   finished tracks are skipped, so a big library can be fetched over several
   sessions.
+- Each run also rewrites `<out>/library.json`: which files belong to which
+  playlist, in Spotify's order. A CSV run is labelled **Liked Songs**. Fetching
+  the same playlist again replaces its entry instead of adding a second one, so
+  this is the file that keeps playlists separate on the phone.
 - Roughly 3–4 sec per track, so 279 tracks ≈ 15–20 minutes.
 
 ## Then
@@ -66,9 +70,15 @@ Open the app → **Import** → **From computer** → type that address → **Pu
 cable, no file manager, no folder picker. Both devices must be on the same Wi-Fi:
 the server listens on your LAN only and serves nothing outside `--dir`.
 
+Each playlist in `library.json` arrives on the phone as its own playlist under
+**Library → Playlists**, named after the Spotify playlist, with a CSV run landing
+in **Liked Songs**. Songs that two playlists share are stored once — only the
+membership differs.
+
 Prefer a cable? Copy `downloads/` to the phone and use **Import → Choose music
 folder**. Either way re-importing is the resync: the library dedupes on
-artist+title, so only new files get added.
+artist+title, so only new files get added. (A folder import can't know the
+playlists, because the index only travels over the Wi-Fi pull.)
 
 ## Notes
 

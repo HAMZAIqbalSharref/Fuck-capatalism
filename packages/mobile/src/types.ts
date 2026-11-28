@@ -15,6 +15,15 @@ export interface Song {
   online?: boolean;
 }
 
+/** A collection in the library: Liked Songs, or one imported playlist. */
+export interface Playlist {
+  id: string;
+  name: string;
+  count: number;
+  /** Cover of the playlist's first song — playlists carry no artwork of their own. */
+  coverUri: string | null;
+}
+
 /** A candidate file discovered during a folder scan (still in the source folder). */
 export interface PendingSong {
   uri: string;

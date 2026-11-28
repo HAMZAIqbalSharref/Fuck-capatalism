@@ -197,7 +197,15 @@ async function loadSpotifyTracks(input) {
   const label = `${entity.type || link.kind} “${entity.name || entity.title || link.id}”`;
   const capped = items.length >= 100 ? ' (Spotify pages cap out around 100 — split long playlists)' : '';
   console.log(`Read ${tracks.length} track(s) from ${label}${capped}`);
-  return tracks;
+  return {
+    tracks,
+    // The name and id travel with the files, so the phone can rebuild the
+    // playlist instead of showing one undifferentiated library.
+    playlist: {
+      name: String(entity.name || entity.title || link.id),
+      source: `spotify:${entity.type || link.kind}:${link.id}`,
+    },
+  };
 }
 
 function loadTracks() {
@@ -480,8 +488,37 @@ async function processTrack(track, manifest, index, total) {
 /** Manifest key for a track, shared by the downloader and the report. */
 const keyFor = (track) => track.uri || `${track.artists.join(',')}|${track.title}`;
 
+/**
+ * Writes <out>/library.json: which files belong to which playlist, in order.
+ * tools/serve-library.mjs hands this to the phone, which is what keeps playlists
+ * separate instead of merging every import into one list. One entry per
+ * playlist, replaced when the same playlist is fetched again.
+ */
+function savePlaylistIndex(playlist, tracks, manifest) {
+  const indexPath = path.join(OUT_DIR, 'library.json');
+  let index = null;
+  try {
+    index = JSON.parse(fs.readFileSync(indexPath, 'utf8'));
+  } catch {
+    // first playlist in this folder
+  }
+
+  const files = tracks
+    .map((track) => manifest.tracks[keyFor(track)])
+    .filter((entry) => entry?.status === 'done' && entry.file && fs.existsSync(path.join(OUT_DIR, entry.file)))
+    .map((entry) => entry.file);
+
+  const playlists = (index?.playlists || []).filter((entry) => entry.source !== playlist.source);
+  playlists.push({ name: playlist.name, source: playlist.source, tracks: [...new Set(files)] });
+  fs.writeFileSync(indexPath, JSON.stringify({ version: 1, playlists }, null, 2));
+  console.log(`Index: “${playlist.name}” with ${files.length} song(s) in ${path.basename(indexPath)}`);
+}
+
 async function main() {
-  const tracks = PLAYLIST ? await loadSpotifyTracks(PLAYLIST) : loadTracks();
+  const loaded = PLAYLIST
+    ? await loadSpotifyTracks(PLAYLIST)
+    : { tracks: loadTracks(), playlist: { name: 'Liked Songs', source: 'csv:liked' } };
+  const tracks = loaded.tracks;
   const manifest = loadManifest();
   fs.mkdirSync(OUT_DIR, { recursive: true });
 
@@ -528,6 +565,7 @@ async function main() {
   await Promise.all(workers);
 
   fs.rmSync(WORK_DIR, { recursive: true, force: true });
+  savePlaylistIndex(loaded.playlist, tracks, manifest);
 
   const mins = ((Date.now() - started) / 60000).toFixed(1);
   console.log(`\nDone in ${mins} min — ok: ${counts.done}, skipped: ${counts.skipped}, failed: ${counts.failed}, not found: ${counts['not-found']}`);

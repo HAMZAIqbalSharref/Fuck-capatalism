@@ -1,10 +1,12 @@
 import { useCallback, useMemo, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useNavigation } from '@react-navigation/native';
+import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import type { RootStackParamList } from '../navigation/RootNavigator';
+import { getPlaylistCount, getPlaylists, LIKED_PLAYLIST_ID } from '../db';
 import { useLibrary } from '../hooks/useLibrary';
 import { useCurrentSongId } from '../hooks/usePlayer';
 import { SongRow, SONG_ROW_HEIGHT } from '../components/SongRow';
@@ -12,7 +14,7 @@ import { SearchField } from '../components/SearchField';
 import { playSongs } from '../services/player';
 import { theme } from '../theme';
 import { filterSongs, queryTerms } from '../utils/search';
-import type { Song } from '../types';
+import type { Playlist, Song } from '../types';
 
 export function LibraryScreen() {
   const insets = useSafeAreaInsets();
@@ -20,6 +22,20 @@ export function LibraryScreen() {
   const { songs, loaded } = useLibrary();
   const currentId = useCurrentSongId();
   const [query, setQuery] = useState('');
+  const [playlists, setPlaylists] = useState<Playlist[]>([]);
+  const [likedCount, setLikedCount] = useState(0);
+
+  // Collections change on import and on every like, so re-read on focus.
+  useFocusEffect(
+    useCallback(() => {
+      getPlaylists()
+        .then(setPlaylists)
+        .catch(() => undefined);
+      getPlaylistCount(LIKED_PLAYLIST_ID)
+        .then(setLikedCount)
+        .catch(() => undefined);
+    }, []),
+  );
 
   const terms = useMemo(() => queryTerms(query), [query]);
   // No query = the whole library, exactly as before.
@@ -63,9 +79,42 @@ export function LibraryScreen() {
             : `${songs.length} ${songs.length === 1 ? 'SONG' : 'SONGS'} · OFFLINE`}
         </Text>
         {songs.length > 0 ? (
-          <View style={styles.searchWrap}>
+          <>
+            <View style={styles.collections}>
+              <CollectionRow
+                name="Liked Songs"
+                count={likedCount}
+                coverUri={null}
+                icon="heart"
+                onPress={() =>
+                  navigation.navigate('Playlist', {
+                    playlistId: LIKED_PLAYLIST_ID,
+                    name: 'Liked Songs',
+                  })
+                }
+              />
+              {playlists.length > 0 ? (
+                <Text style={styles.sectionLabel}>PLAYLISTS</Text>
+              ) : null}
+              {playlists.map((playlist) => (
+                <CollectionRow
+                  key={playlist.id}
+                  name={playlist.name}
+                  count={playlist.count}
+                  coverUri={playlist.coverUri}
+                  icon="albums"
+                  onPress={() =>
+                    navigation.navigate('Playlist', {
+                      playlistId: playlist.id,
+                      name: playlist.name,
+                    })
+                  }
+                />
+              ))}
+            </View>
+            <Text style={styles.sectionLabel}>ALL SONGS</Text>
             <SearchField value={query} onChangeText={setQuery} placeholder="Find in library" />
-          </View>
+          </>
         ) : null}
       </View>
 
@@ -107,6 +156,52 @@ export function LibraryScreen() {
   );
 }
 
+function CollectionRow({
+  name,
+  count,
+  coverUri,
+  icon,
+  onPress,
+}: {
+  name: string;
+  count: number;
+  coverUri: string | null;
+  icon: keyof typeof Ionicons.glyphMap;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      style={({ pressed }) => [styles.collection, pressed && styles.collectionPressed]}
+      accessibilityRole="button"
+      accessibilityLabel={`${name}, ${count} songs`}
+    >
+      {coverUri ? (
+        <Image
+          source={coverUri}
+          style={styles.collectionArt}
+          contentFit="cover"
+          cachePolicy="memory-disk"
+          transition={0}
+        />
+      ) : (
+        <View style={[styles.collectionArt, styles.collectionArtFallback]}>
+          <Ionicons name={icon} size={18} color={theme.colors.textSecondary} />
+        </View>
+      )}
+      <View style={styles.collectionMeta}>
+        <Text numberOfLines={1} style={styles.collectionName}>
+          {name}
+        </Text>
+        <Text style={styles.collectionCount}>
+          {count} {count === 1 ? 'song' : 'songs'}
+        </Text>
+      </View>
+      <Ionicons name="chevron-forward" size={16} color={theme.colors.textMuted} />
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: theme.colors.bg },
   header: { paddingHorizontal: theme.spacing.xl, paddingBottom: theme.spacing.md, gap: 6 },
@@ -133,7 +228,46 @@ const styles = StyleSheet.create({
     fontSize: 10,
     letterSpacing: 0.6,
   },
-  searchWrap: { marginTop: theme.spacing.md },
+  collections: { marginTop: theme.spacing.md, gap: 2 },
+  sectionLabel: {
+    color: theme.colors.textMuted,
+    fontFamily: theme.fonts.monoMedium,
+    fontSize: 9.5,
+    letterSpacing: 0.9,
+    marginTop: theme.spacing.md,
+    marginBottom: 2,
+  },
+  collection: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: theme.spacing.md,
+    paddingVertical: 6,
+  },
+  collectionPressed: { opacity: 0.6 },
+  collectionArt: {
+    width: 44,
+    height: 44,
+    borderRadius: theme.radius.sm,
+    backgroundColor: theme.colors.card,
+  },
+  collectionArtFallback: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+  },
+  collectionMeta: { flex: 1 },
+  collectionName: {
+    color: theme.colors.textPrimary,
+    fontFamily: theme.fonts.bodyMedium,
+    fontSize: 15,
+  },
+  collectionCount: {
+    color: theme.colors.textMuted,
+    fontFamily: theme.fonts.mono,
+    fontSize: 10.5,
+    marginTop: 2,
+  },
   list: { paddingBottom: theme.spacing.lg },
   listEmpty: { paddingTop: theme.spacing.xxl },
   emptyText: {
