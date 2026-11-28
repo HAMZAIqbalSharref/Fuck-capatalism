@@ -10,3 +10,6 @@ downloads/
 Songs downloads/
 downloads-test/
 tools/**/.work/
+
+# skills installer output + local agent settings
+.claude/
