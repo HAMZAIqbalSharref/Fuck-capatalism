@@ -30,11 +30,33 @@ library.
 # 1. on the PC — paste any public Spotify link
 node tools/fetch-tracks.mjs --playlist "https://open.spotify.com/playlist/…"
 
-# 2. install the app on the phone (see "Running the app" below)
+# 2. install the app on the phone (see "Install the APK" below)
 
 # 3. serve the folder, then in the app: Import → From computer → type the address
 node tools/serve-library.mjs
 ```
+
+## Install the APK
+
+A ready-built APK is committed to this repo, so nobody needs Node, Android Studio
+or an EAS account to try the app:
+
+**[apk/fuck-capitalism-0.1.0.apk](apk/fuck-capitalism-0.1.0.apk)** (~98 MB)
+
+1. Download it on the phone — open the link and tap **Download** (or on a PC use
+   **[this direct link](https://github.com/HAMZAIqbalSharref/Fuck-capatalism/raw/master/apk/fuck-capitalism-0.1.0.apk)**
+   and send the file over).
+2. Tap the file. Android will ask to allow installs from that app (browser or
+   files app) — allow it, then tap **Install**.
+3. Open **Fuck Capitalism** and import music (section 3).
+
+Package name is `com.fuckcapitalism.mobile`, so this APK installs *over* older
+builds of the app and keeps the library. Never uninstall or clear storage unless
+you are happy to import everything again.
+
+This build (0.1.0) includes the Wi-Fi pull, offline playback, queue reordering,
+lyrics and the Audius search tab. When a newer APK is added here, install it the
+same way — over the old one.
 
 ## 1. Download your library (PC)
 
@@ -62,7 +84,9 @@ so an interrupted run picks up where it stopped.
 
 The app uses native modules — `expo-audio` for background playback and lockscreen
 controls, the Android Storage Access Framework for folder picking — so **Expo Go
-cannot run it**. It needs a development build or a real APK.
+cannot run it**. It needs a development build or a real APK — for just *using* the
+app, install the ready-built one from [Install the APK](#install-the-apk) and skip
+this whole section.
 
 ### The fast loop: install once, then scan a QR code
 
@@ -93,6 +117,11 @@ npx eas-cli@latest build --platform android --profile preview
 Download the APK from the printed link and install it. Profiles: `development`
 (dev client for the QR loop), `preview` (installable APK, used by the `preview`
 OTA channel), `production` (same, with auto-incremented version).
+
+To hand a build to other people, download it and drop it in `apk/` with the
+version in the name, then commit — the download link in
+[Install the APK](#install-the-apk) stays the same shape. Keep one APK there at a
+time; each one is ~100 MB of repo history.
 
 ### Shipping JS changes without a new APK
 
@@ -166,6 +195,7 @@ tags fall back to `Artist - Title.mp3` from the filename.
 
 | Path | What it is |
 |---|---|
+| `apk/` | Prebuilt, installable APKs — current one is `fuck-capitalism-0.1.0.apk` |
 | `packages/mobile` | The Android app (Expo SDK 57, React Native 0.86) |
 | `packages/mobile/src/screens` | Home, Search, Library, Import, Now Playing, Queue, Lyrics |
 | `packages/mobile/src/services` | `player` (expo-audio + queue), `lyrics` (LRCLIB), `online` (Audius), `mediaLibrary` (SAF import), `libraryTransfer` (Wi-Fi pull) |
