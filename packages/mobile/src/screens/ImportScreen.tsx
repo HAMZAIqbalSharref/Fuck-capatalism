@@ -1,15 +1,38 @@
-import { useCallback, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useState } from 'react';
+import {
+  ActivityIndicator,
+  FlatList,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../navigation/RootNavigator';
-import { importUris, pickMusicDirectory, repairLibrary, scanPending } from '../services/mediaLibrary';
+import {
+  importUris,
+  ingestLocalFiles,
+  pickMusicDirectory,
+  repairLibrary,
+  scanPending,
+} from '../services/mediaLibrary';
+import {
+  downloadLibrary,
+  fetchRemoteManifest,
+  normaliseAddress,
+} from '../services/libraryTransfer';
 import { refreshLibrary } from '../store/library';
 import type { ImportResult, PendingSong } from '../types';
 import { theme } from '../theme';
 import { formatBytes } from '../utils/format';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Import'>;
+
+/** The last PC address, so a second pull is one tap instead of retyping. */
+const ADDRESS_KEY = 'library-server-address';
 
 export function ImportScreen({ navigation }: Props) {
   const [pending, setPending] = useState<PendingSong[] | null>(null);
@@ -21,6 +44,57 @@ export function ImportScreen({ navigation }: Props) {
   const [repairing, setRepairing] = useState(false);
   const [repairSummary, setRepairSummary] = useState('');
   const [result, setResult] = useState<ImportResult | null>(null);
+  const [address, setAddress] = useState('');
+  const [pulling, setPulling] = useState(false);
+  const [pullNote, setPullNote] = useState('');
+
+  useEffect(() => {
+    AsyncStorage.getItem(ADDRESS_KEY)
+      .then((saved) => {
+        if (saved) setAddress(saved);
+      })
+      .catch(() => undefined);
+  }, []);
+
+  const pullFromComputer = useCallback(async () => {
+    const base = normaliseAddress(address);
+    if (!base) {
+      setPullNote('Type the address your computer printed, like 192.168.1.5:8080');
+      return;
+    }
+    setPulling(true);
+    setResult(null);
+    setPullNote('Looking for your computer…');
+    try {
+      const manifest = await fetchRemoteManifest(base);
+      await AsyncStorage.setItem(ADDRESS_KEY, address.trim()).catch(() => undefined);
+      if (manifest.songs.length === 0) {
+        setPullNote('That folder has no songs in it yet.');
+        return;
+      }
+
+      setPullNote(`Downloading ${manifest.songs.length} songs…`);
+      const { files, failed } = await downloadLibrary(base, manifest, (done, total, fileName) =>
+        setPullNote(fileName ? `${done}/${total} · ${fileName}` : `Downloaded ${total}`),
+      );
+      if (files.length === 0) {
+        setPullNote(`Nothing came through${failed ? ` (${failed} failed)` : ''}.`);
+        return;
+      }
+
+      setPullNote(`Adding ${files.length} songs to the library…`);
+      const res = await ingestLocalFiles(files, (done, total, fileName) =>
+        setPullNote(fileName ? `Adding ${done}/${total} · ${fileName}` : 'Adding…'),
+      );
+      await refreshLibrary();
+      setResult(res);
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : 'it did not answer';
+      setPullNote(`Could not reach your computer — ${reason}. Same Wi-Fi, still running?`);
+    } finally {
+      setPulling(false);
+    }
+  }, [address]);
 
   const chooseFolder = useCallback(async () => {
     setScanning(true);
@@ -108,9 +182,9 @@ export function ImportScreen({ navigation }: Props) {
           <View style={styles.help}>
             <Text style={styles.helpTitle}>HOW TO GET SONGS IN HERE</Text>
             <Text style={styles.helpLine}>
-              <Text style={styles.helpStep}>1 · From a computer  </Text>
-              export your playlist as CSV, run the fetch script in the project, copy the folder to
-              the phone, then tap Choose music folder below.
+              <Text style={styles.helpStep}>1 · From a computer, over Wi-Fi  </Text>
+              paste a Spotify link into the fetch script on your PC, then run the library server it
+              comes with and pull everything here — no cable, no CSV, no folder picker.
             </Text>
             <Text style={styles.helpLine}>
               <Text style={styles.helpStep}>2 · Straight on the phone  </Text>
@@ -119,15 +193,53 @@ export function ImportScreen({ navigation }: Props) {
             <Text style={styles.helpLine}>
               <Text style={styles.helpStep}>3 · New music later  </Text>
               same thing again — songs you already have are skipped instantly, so only the new
-              files are copied.
+              files come across.
             </Text>
             <Text style={styles.helpNote}>
-              Nothing is uploaded. The app keeps its own copy, so the originals can be deleted
-              afterwards.
+              Nothing is uploaded and no account is involved. The PC only answers requests on
+              your own Wi-Fi.
             </Text>
           </View>
 
           <View style={styles.pick}>
+            <Text style={styles.blockLabel}>FROM YOUR COMPUTER · SAME WI-FI</Text>
+            <View style={styles.addressRow}>
+              <TextInput
+                style={styles.addressInput}
+                value={address}
+                onChangeText={setAddress}
+                placeholder="192.168.1.5:8080"
+                placeholderTextColor={theme.colors.textMuted}
+                autoCapitalize="none"
+                autoCorrect={false}
+                keyboardType="numbers-and-punctuation"
+                editable={!pulling && !importing}
+                onSubmitEditing={pullFromComputer}
+              />
+              <Pressable
+                style={[styles.pullBtn, (pulling || importing) && styles.importBtnDisabled]}
+                onPress={pullFromComputer}
+                disabled={pulling || importing}
+              >
+                {pulling ? (
+                  <ActivityIndicator color={theme.colors.bg} />
+                ) : (
+                  <Text style={styles.pullBtnText}>Pull</Text>
+                )}
+              </Pressable>
+            </View>
+            {pullNote ? (
+              <Text numberOfLines={2} style={styles.pullNote}>
+                {pullNote}
+              </Text>
+            ) : (
+              <Text style={styles.pickHint}>
+                On the PC: node tools/serve-library.mjs, then type the address it prints. Songs you
+                already have are skipped.
+              </Text>
+            )}
+
+            <Text style={styles.blockLabel}>OR FROM A FOLDER ON THIS PHONE</Text>
             <Pressable style={styles.pickBtn} onPress={chooseFolder} disabled={scanning || importing}>
               {scanning ? (
                 <ActivityIndicator color={theme.colors.bg} />
@@ -280,6 +392,40 @@ const styles = StyleSheet.create({
   },
   pickBtnText: { color: theme.colors.bg, fontFamily: theme.fonts.bodySemiBold, fontSize: 15 },
   pickHint: { color: theme.colors.textMuted, fontFamily: theme.fonts.body, fontSize: 13, lineHeight: 18 },
+  blockLabel: {
+    color: theme.colors.textMuted,
+    fontFamily: theme.fonts.monoMedium,
+    fontSize: 9.5,
+    letterSpacing: 0.9,
+    marginTop: theme.spacing.sm,
+  },
+  addressRow: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.sm },
+  addressInput: {
+    flex: 1,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    borderRadius: theme.radius.lg,
+    paddingHorizontal: theme.spacing.md,
+    paddingVertical: theme.spacing.sm + 2,
+    color: theme.colors.textPrimary,
+    fontFamily: theme.fonts.mono,
+    fontSize: 13,
+  },
+  pullBtn: {
+    minWidth: 78,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: theme.colors.textPrimary,
+    paddingVertical: theme.spacing.sm + 4,
+    borderRadius: theme.radius.lg,
+  },
+  pullBtnText: { color: theme.colors.bg, fontFamily: theme.fonts.bodySemiBold, fontSize: 14 },
+  pullNote: {
+    color: theme.colors.textSecondary,
+    fontFamily: theme.fonts.mono,
+    fontSize: 11,
+    lineHeight: 15,
+  },
   repairBtn: {
     flexDirection: 'row',
     alignItems: 'center',

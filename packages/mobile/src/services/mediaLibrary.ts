@@ -163,6 +163,25 @@ async function writeCover(
   }
 }
 
+interface FileMetadata {
+  title: string;
+  artist: string;
+  album: string;
+  tags?: Id3Tags;
+}
+
+/** Tags when the file has them, otherwise "Artist - Title.mp3". */
+async function metadataFor(uri: string, fileName: string): Promise<FileMetadata> {
+  const tags = await readTags(uri);
+  const fallback = parseSongFileName(fileName);
+  return {
+    title: cleaned(tags?.title) || fallback.title,
+    artist: cleaned(tags?.artist) || fallback.artist,
+    album: cleaned(tags?.album),
+    tags,
+  };
+}
+
 /**
  * Copy each selected file into app storage, parse its tags, and persist to the
  * library DB. Tags are read from the source file first, so a song that is
@@ -197,13 +216,9 @@ export async function importUris(
     if (i % 4 === 0 || i === pending.length - 1) onProgress?.(i, pending.length, item.fileName);
 
     try {
-      let tags = await readTags(item.uri);
-      const fallback = parseSongFileName(item.fileName);
-      let title = cleaned(tags?.title) || fallback.title;
-      let artist = cleaned(tags?.artist) || fallback.artist;
-      let album = cleaned(tags?.album);
+      let meta = await metadataFor(item.uri, item.fileName);
 
-      if (await songExists(dedupeKeyOf(title, artist, album))) {
+      if (await songExists(dedupeKeyOf(meta.title, meta.artist, meta.album))) {
         result.skipped++;
         continue;
       }
@@ -211,14 +226,11 @@ export async function importUris(
       const dest = await uniqueDest(root, item.fileName);
       await FileSystem.StorageAccessFramework.copyAsync({ from: item.uri, to: dest });
 
-      if (!tags) {
+      if (!meta.tags) {
         // Some document providers refuse ranged reads; the copy is a plain file.
-        tags = await readTags(dest);
-        if (tags) {
-          title = cleaned(tags.title) || fallback.title;
-          artist = cleaned(tags.artist) || fallback.artist;
-          album = cleaned(tags.album);
-          if (await songExists(dedupeKeyOf(title, artist, album))) {
+        meta = await metadataFor(dest, item.fileName);
+        if (meta.tags) {
+          if (await songExists(dedupeKeyOf(meta.title, meta.artist, meta.album))) {
             result.skipped++;
             await FileSystem.deleteAsync(dest, { idempotent: true }).catch(() => undefined);
             continue;
@@ -229,11 +241,11 @@ export async function importUris(
       const id = genId();
       const song: Song = {
         id,
-        title,
-        artist,
-        album,
+        title: meta.title,
+        artist: meta.artist,
+        album: meta.album,
         duration: 0,
-        albumArt: await writeCover(coversDir, id, tags?.artwork),
+        albumArt: await writeCover(coversDir, id, meta.tags?.artwork),
         uri: dest,
         fileName: item.fileName,
       };
@@ -248,6 +260,66 @@ export async function importUris(
 
   await flush();
   onProgress?.(pending.length, pending.length, '');
+  return result;
+}
+
+/**
+ * Same import, for files the app downloaded itself (Wi-Fi pull): they are
+ * already plain files in app storage, so there is no document provider to copy
+ * from — only the move from the scratch folder into the library.
+ */
+export async function ingestLocalFiles(
+  files: { uri: string; fileName: string }[],
+  onProgress?: (done: number, total: number, fileName: string) => void,
+): Promise<ImportResult> {
+  const root = FileSystem.documentDirectory;
+  if (!root) throw new Error('App storage is unavailable');
+  const coversDir = await ensureCoversDir();
+
+  const result: ImportResult = { imported: 0, skipped: 0, failed: 0 };
+  let batch: Song[] = [];
+
+  const flush = async () => {
+    if (batch.length === 0) return;
+    await insertSongs(batch);
+    batch = [];
+  };
+
+  for (let i = 0; i < files.length; i++) {
+    const item = files[i];
+    if (i % 4 === 0 || i === files.length - 1) onProgress?.(i, files.length, item.fileName);
+
+    try {
+      const meta = await metadataFor(item.uri, item.fileName);
+      if (await songExists(dedupeKeyOf(meta.title, meta.artist, meta.album))) {
+        result.skipped++;
+        await FileSystem.deleteAsync(item.uri, { idempotent: true }).catch(() => undefined);
+        continue;
+      }
+
+      const dest = await uniqueDest(root, item.fileName);
+      await FileSystem.moveAsync({ from: item.uri, to: dest });
+
+      const id = genId();
+      batch.push({
+        id,
+        title: meta.title,
+        artist: meta.artist,
+        album: meta.album,
+        duration: 0,
+        albumArt: await writeCover(coversDir, id, meta.tags?.artwork),
+        uri: dest,
+        fileName: item.fileName,
+      });
+      if (batch.length >= INSERT_BATCH) await flush();
+      result.imported++;
+    } catch {
+      result.failed++;
+    }
+  }
+
+  await flush();
+  onProgress?.(files.length, files.length, '');
   return result;
 }
 

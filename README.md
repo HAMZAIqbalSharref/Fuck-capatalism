@@ -1,8 +1,8 @@
 # ♪ Fuck Capitalism — offline music player
 
-A personal Spotify replacement. Bulk-download your liked songs once on a PC, copy
-them to your phone, and play them offline forever — with no ads, no subscription,
-no account, no API keys and no server of your own.
+A personal Spotify replacement. Bulk-download your liked songs once on a PC, pull
+them onto your phone over Wi-Fi, and play them offline forever — with no ads, no
+subscription, no account and no API keys.
 
 Built as a monochrome, gesture-first Android app with Expo + React Native. The
 library is local files; nothing about playback ever touches the network.
@@ -10,30 +10,30 @@ library is local files; nothing about playback ever touches the network.
 ## How it works
 
 ```
-Exportify (CSV of your Spotify library)
+Spotify link (playlist / album / track)  or  export CSV
         │
         ▼
 tools/fetch-tracks.mjs  ── yt-dlp + ffmpeg ──▶  downloads/*.mp3  (tagged + cover art)
         │
         ▼
-copy the folder to the phone
-        │
-        ▼
-packages/mobile  ── Import ──▶  SQLite library + copied files  ──▶  playback
+tools/serve-library.mjs  ── Wi-Fi ──▶  packages/mobile  ── Import ──▶  SQLite library
+                                                    └──────────────────▶  playback
 ```
 
-The download step runs once on a PC and is resumable: re-run it after a fresh CSV
-export and it fetches only the songs you added since.
+Both steps are resumable: re-run the downloader after adding songs and it fetches
+only the new ones, and a pull from the phone skips anything already in the
+library.
 
 ## Quick start
 
 ```bash
-# 1. on the PC — turn your Spotify export into MP3s
-node tools/fetch-tracks.mjs
+# 1. on the PC — paste any public Spotify link
+node tools/fetch-tracks.mjs --playlist "https://open.spotify.com/playlist/…"
 
 # 2. install the app on the phone (see "Running the app" below)
 
-# 3. copy downloads/ to the phone, then in the app: Import → pick the folder
+# 3. serve the folder, then in the app: Import → From computer → type the address
+node tools/serve-library.mjs
 ```
 
 ## 1. Download your library (PC)
@@ -42,15 +42,21 @@ Needs Node 18+, `ffmpeg`, and `yt-dlp`. Full setup and flags in
 **[tools/README.md](tools/README.md)**.
 
 ```bash
-node tools/fetch-tracks.mjs            # download everything missing
-node tools/fetch-tracks.mjs --report   # show done / missing / needs-a-listen
+node tools/fetch-tracks.mjs --playlist "<spotify link>"   # playlist, album or track
+node tools/fetch-tracks.mjs --playlist "<link>" --limit 3   # try three first
+node tools/fetch-tracks.mjs --report                       # show done / missing
 ```
+
+A public link is read from Spotify's embed page, so there is no CSV export and no
+waiting for Spotify to email your data. Use the CSV (`liked songs/liked.csv`, from
+Exportify) only for **Liked Songs**, which has no public page. Spotify's embed
+pages stop at about 100 tracks, so split longer playlists.
 
 Output lands in `downloads/` (gitignored) as `Artist - Title.mp3`, ~190 kbps, with
 ID3 tags and embedded album art. Candidates are kept only when their length
-matches the duration in the CSV, so covers and wrong uploads are rejected rather
-than silently downloaded. Progress is tracked in `downloads/manifest.json`, so an
-interrupted run picks up where it stopped.
+matches the duration Spotify reports, so covers and wrong uploads are rejected
+rather than silently downloaded. Progress is tracked in `downloads/manifest.json`,
+so an interrupted run picks up where it stopped.
 
 ## 2. Run the app (Android)
 
@@ -106,13 +112,25 @@ Full details, including a local Android Studio build, are in
 
 ## 3. Import the music
 
-Copy the `downloads/` folder to the phone (USB → *Internal storage → Download*),
-then in the app: **Import → Choose music folder → select the folder → Import**.
+**Over Wi-Fi (easiest).** On the PC, in the project folder:
 
-Songs are copied into app storage and read for tags and cover art; files without
-readable tags fall back to `Artist - Title.mp3` from the filename. Re-importing is
-safe and fast: songs already in the library are skipped by a dedupe key of artist
-+ title, so importing the same folder again only adds new files.
+```bash
+node tools/serve-library.mjs               # serves downloads/ on port 8080
+node tools/serve-library.mjs --dir "liked songs" --port 8090
+```
+
+It prints an address like `192.168.2.109:8080`. On the phone: **Import → From
+computer → type that address → Pull**. The phone downloads every file, reads its
+tags and cover art, and adds it to the library. The address is remembered, so the
+next pull is one tap. Nothing is uploaded, no account is involved, and it only
+works on the same Wi-Fi.
+
+**From a folder on the phone.** Copy the folder over however you like (USB, cloud,
+Telegram), then **Import → Choose music folder → select it → Import**.
+
+Either way, songs you already have are skipped by a dedupe key of artist + title,
+so importing the same folder again only adds new files, and files without readable
+tags fall back to `Artist - Title.mp3` from the filename.
 
 ## Features
 
@@ -150,11 +168,12 @@ safe and fast: songs already in the library are skipped by a dedupe key of artis
 |---|---|
 | `packages/mobile` | The Android app (Expo SDK 57, React Native 0.86) |
 | `packages/mobile/src/screens` | Home, Search, Library, Import, Now Playing, Queue, Lyrics |
-| `packages/mobile/src/services` | `player` (expo-audio + queue), `lyrics` (LRCLIB), `online` (Audius), `mediaLibrary` (SAF import) |
+| `packages/mobile/src/services` | `player` (expo-audio + queue), `lyrics` (LRCLIB), `online` (Audius), `mediaLibrary` (SAF import), `libraryTransfer` (Wi-Fi pull) |
 | `packages/mobile/src/db` | SQLite schema, migrations, queries |
 | `packages/mobile/src/store` | Shared library state (one load for the whole app) |
-| `tools/fetch-tracks.mjs` | Bulk downloader: CSV → verified MP3s |
-| `liked songs/liked.csv` | Spotify export from Exportify |
+| `tools/fetch-tracks.mjs` | Bulk downloader: Spotify link or CSV → verified MP3s |
+| `tools/serve-library.mjs` | Serves `downloads/` on the LAN so the phone can pull it |
+| `liked songs/liked.csv` | Optional Spotify export from Exportify, for Liked Songs |
 | `design md/` | Design specs, HTML mockups and screenshots for each screen |
 | `app screenshots/` | Reference screenshots from the phone |
 | `downloads/`, `Songs downloads/` | Finished MP3s (gitignored) |
@@ -171,12 +190,16 @@ Run inside `packages/mobile`.
 | `npx tsc --noEmit` | Typecheck |
 | `npx eas-cli@latest build -p android --profile preview` | Build a new APK |
 
-On the PC: `node tools/fetch-tracks.mjs` downloads missing tracks,
-`--report` prints what's missing, `--limit 5` is a smoke test.
+On the PC: `node tools/fetch-tracks.mjs --playlist "<link>"` downloads missing
+tracks, `--report` prints what's missing, `--limit 5` is a smoke test, and
+`node tools/serve-library.mjs` serves the result to the phone over Wi-Fi.
 
 ## Known limits
 
-- **Android only.** No iOS build is configured, and the import flow uses Android's folder picker.
+- **Android only.** No iOS build is configured, and the folder import uses Android's picker.
+- **The Wi-Fi pull needs the app's cleartext-HTTP permission** (it ships enabled) and
+  both devices on the same network. A phone on mobile data, or a PC behind client
+  isolation, will not reach the server.
 - **The Audius catalogue is not Spotify.** Most mainstream hits there are covers,
   remixes or independent uploads; internet search is a bonus, not a replacement.
 - **Downloading from YouTube violates its terms of service.** This is for a

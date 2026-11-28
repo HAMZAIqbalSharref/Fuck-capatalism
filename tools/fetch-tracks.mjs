@@ -1,14 +1,19 @@
 #!/usr/bin/env node
 /**
- * Bulk track fetcher: Spotify export CSV -> real, tagged MP3s.
+ * Bulk track fetcher: a Spotify link (or export CSV) -> real, tagged MP3s.
  *
+ *   node tools/fetch-tracks.mjs --playlist <link>       # straight from a link
  *   node tools/fetch-tracks.mjs                        # download everything
  *   node tools/fetch-tracks.mjs --limit 5              # try 5 first
  *   node tools/fetch-tracks.mjs --out "liked songs"    # write into a folder
  *   node tools/fetch-tracks.mjs --report               # just show what's missing
  *
- * No API keys, no quota. Search goes through yt-dlp's `ytsearch`, matching is
- * verified against the duration in the CSV so wrong uploads get flagged.
+ * No API keys, no quota. A public Spotify playlist/album/track link is read
+ * from its embed page, so no CSV export is needed — the CSV is still supported
+ * for Liked Songs, which has no public page.
+ *
+ * Search goes through yt-dlp's `ytsearch`, matching is verified against the
+ * duration Spotify reports so wrong uploads get flagged.
  *
  * Requirements: python + yt-dlp (pip install yt-dlp), ffmpeg on PATH.
  * Re-running resumes: finished tracks are recorded in <out>/manifest.json.
@@ -34,6 +39,7 @@ function arg(name, fallback) {
 const flag = (name) => Boolean(arg(name, false));
 
 const CSV_PATH = path.resolve(ROOT, String(arg('csv', 'liked songs/liked.csv')));
+const PLAYLIST = String(arg('playlist', '') || '');
 const OUT_DIR = path.resolve(ROOT, String(arg('out', 'downloads')));
 const LIMIT = Number(arg('limit', 0)) || 0;
 const CONCURRENCY = Math.max(1, Number(arg('concurrency', 1)) || 1);
@@ -114,6 +120,84 @@ function parseCsv(text) {
   return rows
     .filter((r) => r.length >= header.length - 1 && r.some((v) => v.trim()))
     .map((r) => Object.fromEntries(header.map((h, i) => [h, (r[i] ?? '').trim()])));
+}
+
+// ---------------------------------------------------------------- spotify link
+
+/**
+ * Public playlist/album/track pages carry their full track list in the embed
+ * page as JSON, with no login and no API key. That is how a link replaces the
+ * CSV export: one thing to copy, instead of requesting your data from Spotify
+ * and waiting for the download email.
+ */
+function parseSpotifyLink(input) {
+  const raw = String(input).trim();
+  const url = raw.match(/spotify\.com\/(?:intl-[a-z-]+\/)?(playlist|album|track|artist)\/([A-Za-z0-9]+)/i);
+  if (url) return { kind: url[1].toLowerCase(), id: url[2] };
+  const uri = raw.match(/^spotify:(playlist|album|track|artist):([A-Za-z0-9]+)$/i);
+  if (uri) return { kind: uri[1].toLowerCase(), id: uri[2] };
+  if (/^[A-Za-z0-9]{22}$/.test(raw)) return { kind: 'playlist', id: raw };
+  return null;
+}
+
+/** One embed page -> its entity, or null when Spotify has nothing there. */
+async function readSpotifyEntity(kind, id) {
+  const res = await fetch(`https://open.spotify.com/embed/${kind}/${id}`, {
+    headers: { 'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' },
+    signal: AbortSignal.timeout(30000),
+  });
+  if (!res.ok) return null;
+
+  const html = await res.text();
+  const block = html.match(/<script id="__NEXT_DATA__" type="application\/json">([\s\S]*?)<\/script>/);
+  if (!block) return null;
+  try {
+    return JSON.parse(block[1])?.props?.pageProps?.state?.data?.entity ?? null;
+  } catch {
+    return null;
+  }
+}
+
+async function loadSpotifyTracks(input) {
+  const link = parseSpotifyLink(input);
+  if (!link) throw new Error(`Not a Spotify link or id: ${input}`);
+
+  // A bare id could be any of these, and a wrong kind just returns an empty
+  // page, so try the likely ones in order.
+  const kinds = [link.kind, ...['playlist', 'album', 'track'].filter((k) => k !== link.kind)];
+  let entity = null;
+  for (const kind of kinds) {
+    entity = await readSpotifyEntity(kind, link.id);
+    if (entity) break;
+  }
+  if (!entity) throw new Error('Spotify returned nothing for that link — is it public?');
+
+  const entityCover = entity.coverArt?.sources?.[0]?.url || '';
+  const album = entity.type === 'album' ? entity.title || '' : '';
+  const items = entity.trackList?.length ? entity.trackList : [entity];
+
+  const tracks = items
+    .filter((t) => (t.entityType ? t.entityType === 'track' : true))
+    .map((t, i) => ({
+      uri: String(t.uri || '').startsWith('spotify:track:') ? t.uri : '',
+      title: t.title || '',
+      artists: String(t.subtitle || entity.subtitle || '')
+        .split(',')
+        .map((a) => a.trim())
+        .filter(Boolean),
+      album,
+      cover: t.coverArt?.sources?.[0]?.url || entityCover,
+      releaseDate: entity.releaseDate || '',
+      trackNo: String(i + 1),
+      durationMs: Number(t.duration) || 0,
+    }))
+    .filter((t) => t.title);
+
+  if (!tracks.length) throw new Error('That link has no playable tracks');
+  const label = `${entity.type || link.kind} “${entity.name || entity.title || link.id}”`;
+  const capped = items.length >= 100 ? ' (Spotify pages cap out around 100 — split long playlists)' : '';
+  console.log(`Read ${tracks.length} track(s) from ${label}${capped}`);
+  return tracks;
 }
 
 function loadTracks() {
@@ -299,7 +383,7 @@ function saveManifest(manifest) {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function processTrack(track, manifest, index, total) {
-  const key = track.uri || `${track.artists.join(',')}|${track.title}`;
+  const key = keyFor(track);
   const existing = manifest.tracks[key];
   const tag = `[${index}/${total}]`;
 
@@ -393,18 +477,21 @@ async function processTrack(track, manifest, index, total) {
   return 'done';
 }
 
+/** Manifest key for a track, shared by the downloader and the report. */
+const keyFor = (track) => track.uri || `${track.artists.join(',')}|${track.title}`;
+
 async function main() {
-  const tracks = loadTracks();
+  const tracks = PLAYLIST ? await loadSpotifyTracks(PLAYLIST) : loadTracks();
   const manifest = loadManifest();
   fs.mkdirSync(OUT_DIR, { recursive: true });
 
   if (ONLY_REPORT) {
     const missing = tracks.filter((t) => {
-      const e = manifest.tracks[t.uri];
+      const e = manifest.tracks[keyFor(t)];
       return !e || e.status !== 'done' || !fs.existsSync(path.join(OUT_DIR, e.file));
     });
     const review = Object.values(manifest.tracks).filter((t) => t.status === 'done' && t.review);
-    console.log(`CSV tracks:      ${tracks.length}`);
+    console.log(`Tracks:          ${tracks.length}`);
     console.log(`Downloaded:      ${tracks.length - missing.length}`);
     console.log(`Missing:         ${missing.length}`);
     console.log(`Needs a listen:  ${review.length}`);

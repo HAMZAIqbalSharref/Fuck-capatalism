@@ -58,7 +58,15 @@
         }
       ],
       "expo-asset",
-      "expo-image"
+      "expo-image",
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "usesCleartextTraffic": true
+          }
+        }
+      ]
     ],
     "updates": {
       "url": "https://u.expo.dev/59b77919-ab49-46af-ab04-a3fb4aee9947"

@@ -1,7 +1,7 @@
 # Bulk track fetcher
 
-Turns a Spotify-export CSV into real MP3 files you can drop into the app's
-**Import** screen. Free, no API keys, no quotas, no server.
+Turns a Spotify link (or export CSV) into real MP3 files, and serves them to the
+app over Wi-Fi. Free, no API keys, no quotas, no server of your own.
 
 ## One-time setup
 
@@ -14,10 +14,22 @@ winget install Gyan.FFmpeg     # provides ffmpeg + ffprobe
 
 ## Get the full track list
 
-Your `liked songs/liked.csv` is a Spotify export. To refresh it (or export a
-normal playlist), use **Exportify** (exportify.net): free, log in with a normal
-Spotify account, export "Liked Songs" or any playlist as CSV, and replace
-`liked songs/liked.csv` with it.
+### From a link (playlist, album or track)
+
+```sh
+node tools/fetch-tracks.mjs --playlist "https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M"
+node tools/fetch-tracks.mjs --playlist "https://open.spotify.com/album/1DFixLWuPkv3KT3TnV35m3"
+```
+
+Any public link works — share links with `?si=…` too, and bare ids. The track
+list is read from Spotify's embed page, so no login, no API key and no waiting for
+an export email. Embed pages stop at about 100 tracks: split longer playlists.
+
+### From a CSV (Liked Songs)
+
+Liked Songs has no public page, so that one still needs an export. Use
+**Exportify** (exportify.net): free, log in with a normal Spotify account, export
+"Liked Songs" to CSV, and replace `liked songs/liked.csv` with it.
 
 What matters in the CSV: `Track Name`, `Artist Name(s)`, `Album Name`,
 `Track Duration (ms)`, `Album Image URL`.
@@ -43,9 +55,20 @@ node tools/fetch-tracks.mjs --report         # what's missing / needs a listen
 
 ## Then
 
-Copy `downloads/` to the phone (USB, Drive, or Syncthing), open the app →
-**Import** → pick the folder. Re-importing later is the resync: the library
-dedupes on artist+title, so only new files get added.
+Serve the folder and let the phone pull it:
+
+```sh
+node tools/serve-library.mjs                     # prints 192.168.x.x:8080
+node tools/serve-library.mjs --dir "Songs downloads" --port 8090
+```
+
+Open the app → **Import** → **From computer** → type that address → **Pull**. No
+cable, no file manager, no folder picker. Both devices must be on the same Wi-Fi:
+the server listens on your LAN only and serves nothing outside `--dir`.
+
+Prefer a cable? Copy `downloads/` to the phone and use **Import → Choose music
+folder**. Either way re-importing is the resync: the library dedupes on
+artist+title, so only new files get added.
 
 ## Notes
 
